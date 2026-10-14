@@ -1,0 +1,463 @@
+{
+  "chainId": 91342,
+  "contractAddress": "0x1111111111111111111111111111111111111111",
+  "sourceCommit": "1111111111111111111111111111111111111111",
+  "expectedAccounting": {
+    "totalDeposited": "8000",
+    "totalLocked": "1000",
+    "totalClaimable": "0",
+    "totalWithdrawn": "7000"
+  },
+  "scenarios": [
+    {
+      "name": "direct_offer_two_milestones",
+      "expectedDatabase": {
+        "agreementRecordId": "10000000-0000-4000-8000-000000000001",
+        "onchainAgreementId": "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "agreementState": "completed",
+        "milestones": [
+          { "index": 0, "state": "claimable" },
+          { "index": 1, "state": "claimable" }
+        ]
+      },
+      "transactions": [
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000001",
+          "expectedAction": "fund_escrow",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "EscrowCreated" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000002",
+          "expectedAction": "accept_agreement",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "AgreementAccepted" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000003",
+          "expectedAction": "approve_milestone",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "MilestoneApproved" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000004",
+          "expectedAction": "withdraw_payment",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            {
+              "name": "FundsWithdrawn",
+              "args": {
+                "account": "0x0000000000000000000000000000000000000021",
+                "amount": "400"
+              }
+            }
+          ]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000005",
+          "expectedAction": "approve_milestone",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            { "name": "MilestoneApproved" },
+            { "name": "AgreementCompleted" }
+          ]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000006",
+          "expectedAction": "withdraw_payment",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            {
+              "name": "FundsWithdrawn",
+              "args": {
+                "account": "0x0000000000000000000000000000000000000021",
+                "amount": "600"
+              }
+            }
+          ]
+        }
+      ],
+      "balanceChecks": [
+        {
+          "account": "0x0000000000000000000000000000000000000021",
+          "expectedClaimableWei": "0",
+          "expectedWithdrawnWei": "1000"
+        }
+      ]
+    },
+    {
+      "name": "open_rfp_complete",
+      "expectedDatabase": {
+        "agreementRecordId": "10000000-0000-4000-8000-000000000002",
+        "onchainAgreementId": "0x2222222222222222222222222222222222222222222222222222222222222222",
+        "agreementState": "completed",
+        "milestones": [{ "index": 0, "state": "claimable" }]
+      },
+      "transactions": [
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000007",
+          "expectedAction": "fund_escrow",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "EscrowCreated" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000008",
+          "expectedAction": "assign_developer",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "DeveloperAssigned" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000009",
+          "expectedAction": "accept_agreement",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "AgreementAccepted" }]
+        },
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000000a",
+          "expectedAction": "approve_milestone",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            { "name": "MilestoneApproved" },
+            { "name": "AgreementCompleted" }
+          ]
+        },
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000000b",
+          "expectedAction": "withdraw_payment",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            {
+              "name": "FundsWithdrawn",
+              "args": {
+                "account": "0x0000000000000000000000000000000000000022",
+                "amount": "1000"
+              }
+            }
+          ]
+        }
+      ],
+      "balanceChecks": [
+        {
+          "account": "0x0000000000000000000000000000000000000022",
+          "expectedClaimableWei": "0",
+          "expectedWithdrawnWei": "1000"
+        }
+      ]
+    },
+    {
+      "name": "open_rfp_unselected_refund",
+      "expectedDatabase": {
+        "agreementRecordId": "10000000-0000-4000-8000-000000000003",
+        "onchainAgreementId": "0x3333333333333333333333333333333333333333333333333333333333333333",
+        "agreementState": "refunded",
+        "milestones": [{ "index": 0, "state": "pending" }]
+      },
+      "transactions": [
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000000c",
+          "expectedAction": "fund_escrow",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "EscrowCreated" }]
+        },
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000000d",
+          "expectedAction": "mark_refundable",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "EscrowMarkedRefundable" }]
+        },
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000000e",
+          "expectedAction": "refund_payment",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "EscrowRefunded" }]
+        },
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000000f",
+          "expectedAction": "withdraw_payment",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            {
+              "name": "FundsWithdrawn",
+              "args": {
+                "account": "0x00000000000000000000000000000000000000a3",
+                "amount": "1000"
+              }
+            }
+          ]
+        }
+      ],
+      "balanceChecks": [
+        {
+          "account": "0x00000000000000000000000000000000000000a3",
+          "expectedClaimableWei": "0",
+          "expectedWithdrawnWei": "1000"
+        }
+      ]
+    },
+    {
+      "name": "revision_and_resubmission",
+      "expectedDatabase": {
+        "agreementRecordId": "10000000-0000-4000-8000-000000000004",
+        "onchainAgreementId": "0x4444444444444444444444444444444444444444444444444444444444444444",
+        "agreementState": "completed",
+        "milestones": [{ "index": 0, "state": "claimable" }]
+      },
+      "transactions": [
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000010",
+          "expectedAction": "submit_milestone",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "MilestoneSubmitted" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000011",
+          "expectedAction": "request_revision",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "RevisionRequested" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000012",
+          "expectedAction": "submit_milestone",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "MilestoneSubmitted" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000013",
+          "expectedAction": "approve_milestone",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            { "name": "MilestoneApproved" },
+            { "name": "AgreementCompleted" }
+          ]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000014",
+          "expectedAction": "withdraw_payment",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            {
+              "name": "FundsWithdrawn",
+              "args": {
+                "account": "0x0000000000000000000000000000000000000024",
+                "amount": "1000"
+              }
+            }
+          ]
+        }
+      ],
+      "balanceChecks": [
+        {
+          "account": "0x0000000000000000000000000000000000000024",
+          "expectedClaimableWei": "0",
+          "expectedWithdrawnWei": "1000"
+        }
+      ]
+    },
+    {
+      "name": "sponsor_inactivity_timeout",
+      "expectedDatabase": {
+        "agreementRecordId": "10000000-0000-4000-8000-000000000005",
+        "onchainAgreementId": "0x5555555555555555555555555555555555555555555555555555555555555555",
+        "agreementState": "completed",
+        "milestones": [{ "index": 0, "state": "claimable" }]
+      },
+      "transactions": [
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000015",
+          "expectedAction": "submit_milestone",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "MilestoneSubmitted" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000016",
+          "expectedAction": "claim_review_timeout",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            { "name": "ReviewTimeoutClaimed" },
+            { "name": "AgreementCompleted" }
+          ]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000017",
+          "expectedAction": "withdraw_payment",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            {
+              "name": "FundsWithdrawn",
+              "args": {
+                "account": "0x0000000000000000000000000000000000000025",
+                "amount": "1000"
+              }
+            }
+          ]
+        }
+      ],
+      "balanceChecks": [
+        {
+          "account": "0x0000000000000000000000000000000000000025",
+          "expectedClaimableWei": "0",
+          "expectedWithdrawnWei": "1000"
+        }
+      ]
+    },
+    {
+      "name": "safe_split_dispute",
+      "expectedDatabase": {
+        "agreementRecordId": "10000000-0000-4000-8000-000000000006",
+        "onchainAgreementId": "0x6666666666666666666666666666666666666666666666666666666666666666",
+        "agreementState": "completed",
+        "milestones": [{ "index": 0, "state": "resolved" }]
+      },
+      "transactions": [
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000018",
+          "expectedAction": "open_dispute",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "DisputeOpened" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000019",
+          "expectedAction": "resolve_dispute",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            { "name": "DisputeResolved" },
+            { "name": "AgreementCompleted" }
+          ]
+        },
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000001a",
+          "expectedAction": "withdraw_payment",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            {
+              "name": "FundsWithdrawn",
+              "args": {
+                "account": "0x0000000000000000000000000000000000000026",
+                "amount": "600"
+              }
+            }
+          ]
+        },
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000001b",
+          "expectedAction": "withdraw_payment",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            {
+              "name": "FundsWithdrawn",
+              "args": {
+                "account": "0x00000000000000000000000000000000000000a6",
+                "amount": "400"
+              }
+            }
+          ]
+        }
+      ],
+      "balanceChecks": [
+        {
+          "account": "0x0000000000000000000000000000000000000026",
+          "expectedClaimableWei": "0",
+          "expectedWithdrawnWei": "600"
+        },
+        {
+          "account": "0x00000000000000000000000000000000000000a6",
+          "expectedClaimableWei": "0",
+          "expectedWithdrawnWei": "400"
+        }
+      ]
+    },
+    {
+      "name": "pre_acceptance_dojang_failure",
+      "expectedDatabase": {
+        "agreementRecordId": "10000000-0000-4000-8000-000000000007",
+        "onchainAgreementId": "0x7777777777777777777777777777777777777777777777777777777777777777",
+        "agreementState": "assigned",
+        "milestones": [{ "index": 0, "state": "pending" }]
+      },
+      "transactions": [
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000001c",
+          "expectedAction": "fund_escrow",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "EscrowCreated" }]
+        },
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000001d",
+          "expectedAction": "accept_agreement",
+          "expectedStatus": "reverted"
+        }
+      ],
+      "balanceChecks": [
+        {
+          "account": "0x0000000000000000000000000000000000000027",
+          "expectedClaimableWei": "0",
+          "expectedWithdrawnWei": "0"
+        }
+      ],
+      "dojangCheck": {
+        "developerAccount": "0x0000000000000000000000000000000000000027",
+        "expectedCurrentVerification": false,
+        "expectedAcceptanceSnapshotVerification": null,
+        "expectedIntentSnapshotVerification": true
+      }
+    },
+    {
+      "name": "post_acceptance_dojang_revocation_settlement",
+      "expectedDatabase": {
+        "agreementRecordId": "10000000-0000-4000-8000-000000000008",
+        "onchainAgreementId": "0x8888888888888888888888888888888888888888888888888888888888888888",
+        "agreementState": "completed",
+        "milestones": [{ "index": 0, "state": "claimable" }]
+      },
+      "transactions": [
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000001e",
+          "expectedAction": "fund_escrow",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "EscrowCreated" }]
+        },
+        {
+          "hash": "0x000000000000000000000000000000000000000000000000000000000000001f",
+          "expectedAction": "accept_agreement",
+          "expectedStatus": "success",
+          "expectedEvents": [{ "name": "AgreementAccepted" }]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000020",
+          "expectedAction": "approve_milestone",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            { "name": "MilestoneApproved" },
+            { "name": "AgreementCompleted" }
+          ]
+        },
+        {
+          "hash": "0x0000000000000000000000000000000000000000000000000000000000000021",
+          "expectedAction": "withdraw_payment",
+          "expectedStatus": "success",
+          "expectedEvents": [
+            {
+              "name": "FundsWithdrawn",
+              "args": {
+                "account": "0x0000000000000000000000000000000000000028",
+                "amount": "1000"
+              }
+            }
+          ]
+        }
+      ],
+      "balanceChecks": [
+        {
+          "account": "0x0000000000000000000000000000000000000028",
+          "expectedClaimableWei": "0",
+          "expectedWithdrawnWei": "1000"
+        }
+      ],
+      "dojangCheck": {
+        "developerAccount": "0x0000000000000000000000000000000000000028",
+        "expectedCurrentVerification": false,
+        "expectedAcceptanceSnapshotVerification": true
+      }
+    }
+  ]
+}

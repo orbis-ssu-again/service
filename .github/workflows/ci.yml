@@ -1,0 +1,105 @@
+name: CI
+
+# Lint, build, migration verification, contract tests and ABI freshness are merge
+# gates. Until this file existed those were claims from a single developer
+# machine and could not be reproduced.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # next build must not need a live project. Every Supabase and GIWA read happens
+  # inside a request (all pages are force-dynamic), so syntactically valid
+  # placeholders are enough and no secret is required to verify a pull request.
+  NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ci_placeholder
+  SUPABASE_SECRET_KEY: sb_secret_ci_placeholder
+  NEXT_PUBLIC_GIWA_CHAIN_ID: "91342"
+  NEXT_PUBLIC_GIWA_RPC_URL: https://sepolia-rpc.giwa.io
+  NEXT_PUBLIC_GIWA_FLASHBLOCKS_RPC_URL: https://sepolia-rpc-flashblocks.giwa.io
+  NEXT_PUBLIC_GIWA_EXPLORER_URL: https://sepolia-explorer.giwa.io
+
+jobs:
+  verify:
+    name: Lint, types, tests, contracts, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.8.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: TypeScript
+        run: pnpm exec tsc --noEmit
+
+      # ESLint, the four Node test files, Hardhat contract tests, ABI freshness
+      # and the production build, in that order.
+      - name: Verification suite
+        run: pnpm test
+
+  database:
+    name: Migrations and schema assertions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: gidan_verify
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: "5432"
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: gidan_verify
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install psql 17
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client-17 \
+            || sudo apt-get install --yes postgresql-client
+
+      # supabase-bootstrap.sql creates the anon/authenticated/service_role roles,
+      # the auth, storage and extensions schemas, and -- importantly -- Supabase's
+      # ALTER DEFAULT PRIVILEGES. Without those the cluster is more permissive to
+      # migrate into and *less* representative: a migration that only revokes
+      # from PUBLIC looks safe here while staying open on the hosted project.
+      - name: Bootstrap Supabase-owned objects
+        run: psql -v ON_ERROR_STOP=1 -f tests/database/supabase-bootstrap.sql
+
+      - name: Apply every migration in order
+        run: |
+          set -euo pipefail
+          for migration in supabase/migrations/*.sql; do
+            echo "== $(basename "$migration")"
+            psql -v ON_ERROR_STOP=1 -q -f "$migration"
+          done
+
+      - name: Schema assertions
+        run: psql -v ON_ERROR_STOP=1 -f tests/database/schema-assertions.sql

@@ -1,0 +1,68 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnpm-store/
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+/artifacts/
+/cache/
+
+# next.js
+.next/
+/out/
+
+# build output
+/dist/
+/.vinext/
+/.wrangler/
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# env files
+.env*
+!.env.example
+
+# vercel
+.vercel
+
+# typescript
+next-env.d.ts
+*.tsbuildinfo
+
+# local tooling
+/outputs/
+/work/
+/testnet/giwa-e2e-manifest.json
+
+# agent tooling. Per-developer setup, not part of the product: .mcp.json points
+# at one Supabase project, and .agents/ is installed by `npx skills add`.
+/.mcp.json
+/.agents/
+/skills-lock.json
+
+# deployment inputs and outputs holding live operational identifiers
+# (GIDAN Safe addresses, deployer account, deployment journal)
+/ignition/parameters/giwaSepolia.json
+/ignition/deployments/
+
+# internal working documents. The public technical document is docs/whitepaper.md;
+# planning, audit, handoff and application drafts stay local.
+/docs/*
+!/docs/whitepaper.md

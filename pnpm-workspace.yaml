@@ -1,0 +1,14 @@
+allowBuilds:
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
+
+# next@16.2.6 pins postcss 8.4.31, which is affected by the sourceMappingURL
+# path traversal advisory (GHSA, high). postcss only runs at build time over our
+# own CSS here, so there is no runtime exposure, but the fix is a patch bump.
+# @tailwindcss/postcss already resolves to 8.5.19.
+#
+# pnpm 11 no longer reads `pnpm.overrides` from package.json; this file is where
+# the setting lives now.
+overrides:
+  postcss: '>=8.5.18'

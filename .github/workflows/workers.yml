@@ -1,0 +1,87 @@
+name: Scheduled workers
+
+# This is GIDAN's scheduler.
+#
+# vercel.json declared crons for /api/indexer/giwa every minute and
+# /api/evaluation/jobs/process every five minutes, but the project runs on the
+# Vercel Hobby plan, which triggers cron jobs once per day. At that cadence
+# MilestoneSubmitted never becomes confirmed in any useful time, the "queue AI
+# evaluation after on-chain confirmation" path never fires, and a Safe dispute
+# resolution is never bound to its intent. The crons were therefore removed from
+# vercel.json so there is exactly one scheduler rather than two that disagree.
+#
+# If the project moves to Vercel Pro, restore the crons there and disable this
+# workflow. Running both is safe -- every endpoint is idempotent -- but it
+# doubles the work for no benefit.
+#
+# Required repository configuration:
+#   vars.WORKER_BASE_URL   e.g. https://gidan.example.com  (no trailing slash)
+#   secrets.CRON_SECRET    the same value as the deployment's CRON_SECRET
+
+on:
+  schedule:
+    # GitHub's smallest interval is five minutes, and runs can be delayed under
+    # load. The indexer step below loops to approximate the per-minute cadence.
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: scheduled-workers
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: Drive the indexer and evaluation workers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check configuration
+        env:
+          BASE_URL: ${{ vars.WORKER_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BASE_URL}" ] || [ -z "${CRON_SECRET}" ]; then
+            echo "WORKER_BASE_URL variable and CRON_SECRET secret are required."
+            exit 1
+          fi
+
+      - name: Indexer, once per minute for five minutes
+        env:
+          BASE_URL: ${{ vars.WORKER_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -uo pipefail
+          failures=0
+          for attempt in 1 2 3 4 5; do
+            status=$(curl --silent --show-error --output /dev/null \
+              --write-out '%{http_code}' --max-time 60 \
+              --header "Authorization: Bearer ${CRON_SECRET}" \
+              "${BASE_URL}/api/indexer/giwa") || status=000
+            echo "indexer attempt ${attempt}: HTTP ${status}"
+            if [ "${status}" != "200" ]; then
+              failures=$((failures + 1))
+            fi
+            if [ "${attempt}" != "5" ]; then
+              sleep 60
+            fi
+          done
+          # A single transient RPC failure must not fail the run; a full outage
+          # should.
+          if [ "${failures}" -ge 5 ]; then
+            echo "Every indexer invocation failed."
+            exit 1
+          fi
+
+      - name: Evaluation queue drain
+        env:
+          BASE_URL: ${{ vars.WORKER_BASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          status=$(curl --silent --show-error --output /dev/null \
+            --write-out '%{http_code}' --max-time 120 \
+            --header "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL}/api/evaluation/jobs/process") || status=000
+          echo "evaluation drain: HTTP ${status}"
+          [ "${status}" = "200" ]

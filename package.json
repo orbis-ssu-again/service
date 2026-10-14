@@ -1,0 +1,60 @@
+{
+  "name": "@gidan-labs/web",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "contracts:compile": "hardhat compile",
+    "contracts:test": "hardhat test nodejs",
+    "contracts:export-abi": "node scripts/export-contract-abi.mjs",
+    "contracts:check-abi": "node scripts/export-contract-abi.mjs --check",
+    "contracts:check-dojang": "node scripts/check-giwa-dojang.mjs",
+    "contracts:check-deploy": "node scripts/check-giwa-deployment-readiness.mjs",
+    "contracts:audit-e2e": "node scripts/audit-giwa-testnet-e2e.mjs",
+    "contracts:audit-e2e:example": "node scripts/audit-giwa-testnet-e2e.mjs --validate-only testnet/giwa-e2e-manifest.example.json",
+    "contracts:deploy:giwa": "hardhat ignition deploy ignition/modules/GidanMilestoneEscrowV1.ts --network giwaSepolia --parameters ignition/parameters/giwaSepolia.json --build-profile production",
+    "contracts:register-deployment": "node scripts/register-giwa-deployment.mjs",
+    "contracts:verify-deployment": "node scripts/verify-giwa-deployment.mjs",
+    "test": "node scripts/run-test-suite.mjs",
+    "test:domain": "node --experimental-strip-types --loader ./tests/ts-extension-loader.mjs --test tests/domain.test.ts",
+    "test:auth": "node --experimental-strip-types --loader ./tests/ts-extension-loader.mjs --test tests/github-auth.test.ts",
+    "test:blockchain": "node --experimental-strip-types --loader ./tests/ts-extension-loader.mjs --test tests/blockchain.test.ts",
+    "test:evaluation": "node --experimental-strip-types --loader ./tests/ts-extension-loader.mjs --test tests/evaluation.test.ts",
+    "lint": "eslint . --ignore-pattern .next",
+    "supabase:start": "supabase start",
+    "supabase:stop": "supabase stop",
+    "supabase:status": "supabase status",
+    "supabase:reset": "supabase db reset"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.4.0",
+    "@supabase/ssr": "^0.12.3",
+    "@supabase/supabase-js": "^2.110.8",
+    "next": "16.2.6",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "server-only": "^0.0.1"
+  },
+  "devDependencies": {
+    "@nomicfoundation/hardhat-ignition": "^3.1.8",
+    "@nomicfoundation/hardhat-toolbox-viem": "5.0.7",
+    "@tailwindcss/postcss": "4.2.1",
+    "@types/node": "22.19.19",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "eslint": "9.39.4",
+    "eslint-config-next": "16.2.6",
+    "hardhat": "3.11.1",
+    "supabase": "2.109.1",
+    "tailwindcss": "4.2.1",
+    "typescript": "5.9.3",
+    "viem": "^2.55.8"
+  },
+  "type": "module",
+  "packageManager": "pnpm@11.8.0"
+}
