@@ -1,0 +1,41 @@
+export class OrbisApiError extends Error {
+  constructor(info, status) {
+    super(info?.message ?? '서버에 연결하지 못했습니다.');
+    this.code = info?.code ?? 'CONNECTION_FAILED';
+    this.details = info?.details;
+    this.status = status;
+  }
+}
+
+async function request(mode, operation, args, token) {
+  let response;
+  try {
+    response = await fetch('/' + mode + '/' + operation, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+      body: JSON.stringify(args),
+    });
+  } catch {
+    throw new OrbisApiError();
+  }
+  const payload = await response.json();
+  if (!response.ok) throw new OrbisApiError(payload.error, response.status);
+  return payload.data;
+}
+
+export const listAccounts = mode => request(mode, 'demo.accounts', {});
+
+export async function signIn(mode, accountId) {
+  const session = await request(mode, 'demo.signIn', { account_id: accountId });
+  const read = (operation, args = {}) => request(mode, operation, args, session.token);
+  return {
+    actor: session.actor, mode, noticeVersion: session.notice_version, read,
+    write(operation, args = {}, operationId = crypto.randomUUID()) {
+      return read(operation, { ...args, operation_id: operationId });
+    },
+    signOut: () => read('demo.signOut'),
+  };
+}
+
+export const submitSubscription = (args, operationId) =>
+  request('api', 'subscription.apply', { ...args, operation_id: operationId });

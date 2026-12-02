@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172520">
+  <title>ORBIS 채용 매칭</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="ORBIS 메인"><span class="brand-mark" aria-hidden="true"></span>ORBIS</a>
+    <nav aria-label="주 메뉴">
+      <a href="/"><span class="nav-glyph nav-grid" aria-hidden="true"></span>자동화 대시보드</a>
+      <a href="/subscribe"><span class="nav-glyph nav-form" aria-hidden="true"></span>기업 구독 신청</a>
+    </nav>
+    <div class="environment" hidden>
+      <label for="mode">데이터 환경</label>
+      <select id="mode"><option value="api">저장형 데모 API</option><option value="mock">초기화 가능한 모의 API</option></select>
+      <label for="account">합성 계정</label>
+      <select id="account"></select>
+    </div>
+  </aside>
+  <main>
+    <div class="topline"><span>채용 매칭 워크스페이스</span><span id="connection" role="status">연결 확인 중</span></div>
+    <div id="workspace" aria-busy="true"></div>
+  </main>
+</body>
+</html>
