@@ -4,13 +4,48 @@ import { emptyProfile } from './fixtures.js';
 
 export const accessCode = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 export const accessHash = code => createHash('sha256').update(code).digest('hex');
+export const PILOT_SESSION_MS = 8 * 60 * 60_000;
+
+const sessionToken = value => typeof value === 'string' && /^[a-f0-9-]{36}$/.test(value);
+
+export function beginPilotSession(state, code, previousToken, time) {
+  if (!state.pilot || !accessCode(code)) return null;
+  const hash = accessHash(code);
+  const existing = Object.entries(state.pilot.credentials).find(([, credential]) => credential.active && credential.hash === hash);
+  if (!existing) return null;
+  const [id] = existing;
+  const token = randomUUID();
+  const sessions = state.pilot.sessions ??= {};
+  for (const [key, session] of Object.entries(sessions)) {
+    if (session.expires <= time) delete sessions[key];
+  }
+  endPilotSession(state, previousToken);
+  sessions[accessHash(token)] = { id, stamp: hash, expires: time + PILOT_SESSION_MS };
+  return { actor: state.accounts[id], token };
+}
+
+export function lookupPilotSession(state, token, time) {
+  if (!sessionToken(token)) return null;
+  const session = state.pilot?.sessions?.[accessHash(token)];
+  if (!session || session.expires <= time) return null;
+  const credential = state.pilot.credentials[session.id];
+  return credential?.active && credential.hash === session.stamp ? state.accounts[session.id] : null;
+}
+
+export function endPilotSession(state, token) {
+  if (!sessionToken(token) || !state.pilot?.sessions) return false;
+  const hash = accessHash(token);
+  if (!Object.hasOwn(state.pilot.sessions, hash)) return false;
+  delete state.pilot.sessions[hash];
+  return true;
+}
 
 export function pilotSeed() {
   return {
     format: 1, accounts: { ops: { id: 'ops', label: '운영자', role: 'operator' } },
     organizations: {}, profiles: {}, contacts: {}, positions: {}, decisions: {}, pairs: {},
     paused: false, audit: [], receipts: {}, deliveries: {}, protection_requests: {},
-    pilot: { credentials: {}, subscriptions: {}, outbox: {} },
+    pilot: { credentials: {}, subscriptions: {}, outbox: {}, sessions: {} },
   };
 }
 
@@ -101,6 +136,9 @@ export function erasePilotRecord(state, item) {
     delete state.accounts[id];
     delete state.pilot.credentials[id];
     delete state.pilot.subscriptions[id];
+    for (const [token, session] of Object.entries(state.pilot.sessions ?? {})) {
+      if (session.id === id) delete state.pilot.sessions[token];
+    }
     delete state.decisions['collection:' + id];
     delete state.decisions['internal_match:' + id];
   } else {

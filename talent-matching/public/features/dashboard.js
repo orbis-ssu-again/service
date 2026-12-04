@@ -154,7 +154,7 @@ export async function mount(root, { api }) {
   await refresh();
   const poll = setInterval(async () => {
     if (!root.isConnected) return clearInterval(poll);
-    if (busy) return;
+    if (busy || document.hidden) return;
     busy = true;
     try {
       await refresh();
@@ -164,5 +164,5 @@ export async function mount(root, { api }) {
     } finally {
       busy = false;
     }
-  }, 4000);
+  }, api.pilot ? 15000 : 4000);
 }

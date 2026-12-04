@@ -8,8 +8,8 @@ import { allowedActions, factsFor, owns, pairVersion, projectMatch, visible } fr
 import { matchContext, recordFeedback } from '../features/match-feedback/events.js';
 import { feedbackSummary } from '../features/match-feedback/summary.js';
 import {
-  accessCode, accessHash, changePilotAccess, createPilotAccount, erasePilotRecord, pilotAccountList,
-  pilotPreferences, setPilotPreferences,
+  beginPilotSession, changePilotAccess, createPilotAccount, endPilotSession, erasePilotRecord,
+  lookupPilotSession, pilotAccountList, pilotPreferences, setPilotPreferences,
 } from './pilot.js';
 import { finishNotice, leaseNotice } from './outbox.js';
 import {
@@ -400,15 +400,18 @@ export function createService({ initial = seed(), persist = () => {}, mock = fal
   return {
     accounts: () => Object.values(state.accounts),
     actor: id => identifier(id) && Object.hasOwn(state.accounts, id) ? state.accounts[id] : null,
-    authenticate(code) {
-      if (!state.pilot || !accessCode(code)) return null;
-      const hash = accessHash(code);
-      const entry = Object.entries(state.pilot.credentials).find(([, credential]) => credential.active && credential.hash === hash);
-      return entry ? { actor: state.accounts[entry[0]], stamp: hash } : null;
+    signInPilot(code, previousToken) {
+      const next = structuredClone(state);
+      const session = beginPilotSession(next, code, previousToken, clock());
+      if (session) commit(next);
+      return session;
     },
-    accessIsCurrent(id, stamp) {
-      const credential = state.pilot?.credentials[id];
-      return Boolean(credential?.active && credential.hash === stamp);
+    pilotActor(token) {
+      return lookupPilotSession(state, token, clock());
+    },
+    signOutPilot(token) {
+      const next = structuredClone(state);
+      if (endPilotSession(next, token)) commit(next);
     },
     leaseNotification() {
       if (!state.pilot?.emailEnabled) return null;
@@ -437,7 +440,7 @@ export function createService({ initial = seed(), persist = () => {}, mock = fal
           scheduledError = { kind, at: new Date(time).toISOString(), message: '예약 배치 실행 또는 저장에 실패했습니다.' };
           resumeAfter = time + 60_000;
           console.error('ORBIS batch', kind, error.code ?? error.name);
-          return;
+          return { failed: true };
         }
       }
     },
