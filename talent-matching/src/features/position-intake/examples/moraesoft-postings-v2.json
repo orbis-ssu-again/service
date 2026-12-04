@@ -1,0 +1,65 @@
+{
+  "format": "orbis-partner-postings/0.1",
+  "organization": { "source_id": "moraesoft", "name": "모래소프트" },
+  "exported_at": "2026-12-08T09:00:00+09:00",
+  "postings": [
+    {
+      "source_id": "MS-BE-001",
+      "status": "open",
+      "title": "주니어 백엔드 개발자",
+      "duties": "주문 관리 서비스 API 구현과 테스트 작성",
+      "role": "백엔드",
+      "required_skills": ["Java"],
+      "preferred_skills": ["Spring Boot"],
+      "experience_years": { "min": 1, "max": 3 },
+      "employment": "정규직",
+      "work_mode": "하이브리드",
+      "region": "판교",
+      "start_by": "2027-04-01",
+      "compensation": { "public": true, "min": 38000000, "max": 46000000, "negotiable": true }
+    },
+    { "source_id": "MS-FE-002", "status": "closed", "title": "프론트엔드 개발자 (신입)" },
+    {
+      "source_id": "MS-APP-004",
+      "status": "open",
+      "title": "안드로이드 앱 개발자",
+      "duties": "고객용 앱 기능 개발과 배포",
+      "role": "앱",
+      "required_skills": ["Kotlin"],
+      "preferred_skills": ["Docker"],
+      "experience_years": { "min": 0, "max": 2 },
+      "employment": "계약직",
+      "work_mode": "완전 재택",
+      "start_by": "2027-01-15",
+      "compensation": { "public": false, "negotiable": false }
+    },
+    {
+      "source_id": "MS-DA-003",
+      "status": "open",
+      "title": "데이터 엔지니어 (주니어)",
+      "duties": "로그 수집 파이프라인 운영과 지표 쿼리 작성",
+      "role": "데이터",
+      "required_skills": ["Python", "SQL"],
+      "experience_years": { "min": 0, "max": 2 },
+      "employment": "정규직",
+      "work_mode": "하이브리드",
+      "region": "판교",
+      "start_by": "내년 초",
+      "compensation": { "public": false }
+    },
+    {
+      "source_id": "MS-WEB-005",
+      "status": "open",
+      "title": "웹 개발자",
+      "duties": "웹 서비스 개발, 남자만 지원 가능",
+      "role": "웹 개발",
+      "required_skills": ["Java", "jQuery"],
+      "experience_years": { "min": 1, "max": 5 },
+      "employment": "정규직",
+      "work_mode": "출근",
+      "region": "서울",
+      "start_by": "2027-03-02"
+    },
+    { "source_id": "MS-APP-004", "status": "open", "title": "안드로이드 앱 개발자 (중복 행)" }
+  ]
+}

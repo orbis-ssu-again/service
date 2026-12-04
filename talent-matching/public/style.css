@@ -173,3 +173,11 @@ label { cursor: pointer; }
   .subscription-form { padding: 1.1rem; }
   .plan-terms div { grid-template-columns: 6.9rem minmax(0, 1fr); }
 }
+
+/* 팀원 2 · 기업 채용요청 폼 */
+.position-form .form-field select { width: 100%; }
+.position-form textarea.plain { min-height: 96px; font-family: inherit; font-size: inherit; background: #f7f9f2; border-color: #c4d3c7; border-radius: 8px; }
+.position-form .skill-grid { display: flex; flex-wrap: wrap; gap: .45rem 1rem; }
+.position-form .skill-grid legend, .position-form fieldset legend { font-weight: 670; padding: 0 .25rem; }
+.position-form .grid { align-items: start; }
+.position-form .form-field select, .position-form textarea.plain { font-weight: 400; }

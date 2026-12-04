@@ -1,0 +1,21 @@
+{
+  "format": "orbis-partner-postings/0.1",
+  "organization": { "source_id": "moondata", "name": "달빛데이터" },
+  "exported_at": "2026-12-08T10:00:00+09:00",
+  "postings": [
+    {
+      "source_id": "MS-BE-001",
+      "status": "open",
+      "title": "데이터 서비스 백엔드 개발자",
+      "duties": "데이터 조회 API 개발",
+      "role": "backend",
+      "required_skills": ["Python"],
+      "experience_years": { "min": 0, "max": 3 },
+      "employment": "permanent",
+      "work_mode": "hybrid",
+      "region": "pangyo",
+      "start_by": "2027-03-01"
+    },
+    { "source_id": "MD-QA-002", "title": "상태가 빠진 공고", "role": "backend" }
+  ]
+}

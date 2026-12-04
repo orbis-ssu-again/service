@@ -1,0 +1,175 @@
+{
+  "format": "orbis-intake-registry/0.1",
+  "organizations": {
+    "moraesoft": "org-a",
+    "moondata": "org-b"
+  },
+  "postings": {
+    "moraesoft/MS-BE-001": {
+      "position_id": "position-a",
+      "org_id": "org-a",
+      "status": "open",
+      "fields": {
+        "status": "open",
+        "title": "주니어 백엔드 개발자",
+        "duties": "주문 관리 서비스 API 구현과 테스트 작성",
+        "role": {
+          "status": "confirmed",
+          "value": "backend"
+        },
+        "required_skills": {
+          "status": "confirmed",
+          "value": [
+            "java"
+          ]
+        },
+        "preferred_skills": [
+          "spring"
+        ],
+        "experience_months": {
+          "status": "confirmed",
+          "value": {
+            "min": 12,
+            "max": 24
+          }
+        },
+        "employment": {
+          "status": "confirmed",
+          "value": "permanent"
+        },
+        "work_mode": {
+          "status": "confirmed",
+          "value": "hybrid"
+        },
+        "region": {
+          "status": "confirmed",
+          "value": "pangyo"
+        },
+        "start_by": {
+          "status": "confirmed",
+          "value": "2027-03-01"
+        },
+        "compensation": {
+          "status": "confirmed",
+          "value": {
+            "min": 38000000,
+            "max": 46000000
+          }
+        },
+        "compensation_public": true,
+        "compensation_negotiable": {
+          "status": "confirmed",
+          "value": true
+        }
+      },
+      "applied_at": "2026-12-01T09:05:00+09:00"
+    },
+    "moraesoft/MS-FE-002": {
+      "position_id": "position-ms-fe-002",
+      "org_id": "org-a",
+      "status": "open",
+      "fields": {
+        "status": "open",
+        "title": "프론트엔드 개발자 (신입)",
+        "duties": "관리자 화면 개발과 컴포넌트 테스트",
+        "role": {
+          "status": "confirmed",
+          "value": "frontend"
+        },
+        "required_skills": {
+          "status": "confirmed",
+          "value": [
+            "react",
+            "typescript"
+          ]
+        },
+        "preferred_skills": [],
+        "experience_months": {
+          "status": "confirmed",
+          "value": {
+            "min": 0,
+            "max": 12
+          }
+        },
+        "employment": {
+          "status": "confirmed",
+          "value": "permanent"
+        },
+        "work_mode": {
+          "status": "confirmed",
+          "value": "onsite"
+        },
+        "region": {
+          "status": "confirmed",
+          "value": "seoul"
+        },
+        "start_by": {
+          "status": "confirmed",
+          "value": "2027-02-02"
+        },
+        "compensation": {
+          "status": "declined"
+        },
+        "compensation_public": false,
+        "compensation_negotiable": {
+          "status": "unanswered"
+        }
+      },
+      "applied_at": "2026-12-01T09:05:00+09:00"
+    },
+    "moraesoft/MS-APP-004": {
+      "position_id": "position-ms-app-004",
+      "org_id": "org-a",
+      "status": "open",
+      "fields": {
+        "status": "open",
+        "title": "안드로이드 앱 개발자",
+        "duties": "고객용 앱 기능 개발과 배포",
+        "role": {
+          "status": "confirmed",
+          "value": "app"
+        },
+        "required_skills": {
+          "status": "confirmed",
+          "value": [
+            "kotlin"
+          ]
+        },
+        "preferred_skills": [
+          "docker"
+        ],
+        "experience_months": {
+          "status": "confirmed",
+          "value": {
+            "min": 0,
+            "max": 24
+          }
+        },
+        "employment": {
+          "status": "confirmed",
+          "value": "contract"
+        },
+        "work_mode": {
+          "status": "confirmed",
+          "value": "remote"
+        },
+        "region": {
+          "status": "unanswered"
+        },
+        "start_by": {
+          "status": "confirmed",
+          "value": "2027-01-15"
+        },
+        "compensation": {
+          "status": "declined"
+        },
+        "compensation_public": false,
+        "compensation_negotiable": {
+          "status": "confirmed",
+          "value": false
+        }
+      },
+      "applied_at": "2026-12-01T09:05:00+09:00"
+    }
+  }
+}

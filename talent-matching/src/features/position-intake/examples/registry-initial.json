@@ -1,0 +1,5 @@
+{
+  "format": "orbis-intake-registry/0.1",
+  "organizations": { "moraesoft": "org-a", "moondata": "org-b" },
+  "postings": {}
+}
