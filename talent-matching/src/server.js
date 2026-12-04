@@ -2,12 +2,14 @@ import { createServer as httpServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApiError, requireThat } from './core/errors.js';
 import { DEFAULT_INTERVALS } from './core/automation.js';
 import { seed } from './core/fixtures.js';
 import { createService } from './core/service.js';
+import { accessCode, accessHash, pilotSeed } from './core/pilot.js';
+import { resendMailer } from './core/outbox.js';
 import { SCHEMA_VERSION, TAXONOMY_VERSION, NOTICE_VERSION } from '../public/contract.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -23,15 +25,16 @@ const securityHeaders = {
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
 };
-const appPaths = new Set(['/', '/subscribe', '/candidate', '/company', '/matches']);
+const appPaths = new Set(['/', '/subscribe', '/candidate', '/company', '/matches', '/pilot']);
 
-function dataFile(filename, options) {
-  if (!filename) return createService(options);
+function dataFile(filename, options, pilot) {
+  if (!filename && !pilot) return createService(options);
   function persist(state) {
+    if (!filename) return;
     mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });
     const temp = filename + '.' + randomUUID();
     try {
-      writeFileSync(temp, JSON.stringify(state, null, 2) + '\n', { mode: 0o600, flag: 'wx' });
+      writeFileSync(temp, JSON.stringify(state, null, 2) + '\n', { mode: 0o600, flag: 'wx', flush: Boolean(pilot) });
       renameSync(temp, filename);
     } finally {
       rmSync(temp, { force: true });
@@ -39,14 +42,18 @@ function dataFile(filename, options) {
   }
   let initial;
   try {
-    initial = JSON.parse(readFileSync(filename, 'utf8'));
+    initial = filename ? JSON.parse(readFileSync(filename, 'utf8')) : pilotSeed();
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    initial = seed();
+    initial = pilot ? pilotSeed() : seed();
   }
   if (initial?.format !== 1) throw new Error('지원되지 않는 ORBIS 데이터 파일 형식입니다.');
   // Older pilot files already have the scenarios below. Add only the empty registration account.
-  if (!Object.hasOwn(initial.accounts, 'candidate-5')) {
+  if (Boolean(initial.pilot) !== Boolean(pilot)) throw new Error('파일럿과 데모는 서로 다른 데이터 파일을 사용해야 합니다.');
+  if (pilot) {
+    initial.pilot.emailEnabled = Boolean(pilot.mailer);
+    initial.pilot.credentials.ops = { hash: accessHash(pilot.operatorKey), active: true };
+  } else if (!Object.hasOwn(initial.accounts, 'candidate-5')) {
     const fixtures = seed();
     for (const collection of ['accounts', 'profiles', 'contacts']) {
       initial[collection]['candidate-5'] = fixtures[collection]['candidate-5'];
@@ -55,6 +62,18 @@ function dataFile(filename, options) {
   const service = createService({ ...options, initial, persist });
   persist(initial);
   return service;
+}
+
+function lockPilotFile(filename) {
+  const lock = filename + '.lock';
+  mkdirSync(dirname(filename), { recursive: true, mode: 0o700 });
+  try {
+    writeFileSync(lock, String(process.pid), { flag: 'wx', mode: 0o600 });
+  } catch (error) {
+    if (error.code !== 'EEXIST') throw error;
+    throw new Error('같은 파일럿 데이터 파일의 잠금이 있습니다. 실행 중인 서버와 잠금 파일을 확인해주세요.');
+  }
+  process.once('exit', () => rmSync(lock, { force: true }));
 }
 
 function send(response, status, body, type = 'application/json; charset=utf-8') {
@@ -82,27 +101,72 @@ async function input(request) {
   }
 }
 
-export function createServer({ filename = null, automatic = false, intervals = DEFAULT_INTERVALS } = {}) {
-  const services = { api: dataFile(filename, { automatic, intervals }), mock: createService({ mock: true, intervals }) };
+export function createServer({ filename = null, automatic = false, intervals = DEFAULT_INTERVALS, pilot = null } = {}) {
+  if (pilot && !accessCode(pilot.operatorKey)) throw new Error('운영자 접속 코드는 64자리 소문자 16진수여야 합니다.');
+  const services = { api: dataFile(filename, { automatic, intervals }, pilot),
+    ...(pilot ? {} : { mock: createService({ mock: true, intervals }) }) };
   const sessions = new Map();
   const lifetime = 8 * 60 * 60 * 1000;
+  const secure = pilot?.origin.protocol === 'https:';
+  const cookieName = secure ? '__Host-orbis' : 'orbis-local';
+  const setPilotCookie = (response, token, remaining) => {
+    response.setHeader('Set-Cookie', cookieName + '=' + token + '; Path=/; HttpOnly; SameSite=Strict; Max-Age=' + remaining
+      + (secure ? '; Secure' : ''));
+  };
+  function sessionInfo(actor, mode, stamp) {
+    const token = randomUUID();
+    const time = Date.now();
+    for (const [key, session] of sessions) {
+      if (session.expires <= time) sessions.delete(key);
+    }
+    sessions.set(token, { actor, mode, stamp, expires: time + lifetime });
+    return { token, actor, mode, schema_version: SCHEMA_VERSION, taxonomy_version: TAXONOMY_VERSION, notice_version: NOTICE_VERSION };
+  }
+
+  function pilotRequest(operation, args, request, response) {
+    const service = services.api;
+    const cookie = (request.headers.cookie ?? '').split('; ').find(value => value.startsWith(cookieName + '='));
+    const token = cookie?.slice(cookieName.length + 1);
+    if (operation === 'auth.signIn') {
+      const authenticated = service.authenticate(args.code);
+      requireThat(authenticated, 'UNAUTHENTICATED', 401, '유효한 접속 코드를 입력해주세요.');
+      if (token) sessions.delete(token);
+      const { token: issued, ...identity } = sessionInfo(authenticated.actor, 'api', authenticated.stamp);
+      setPilotCookie(response, issued, lifetime / 1000);
+      return identity;
+    }
+    const session = sessions.get(token);
+    if (operation === 'auth.signOut') {
+      sessions.delete(token);
+      setPilotCookie(response, '', 0);
+      return { signed_out: true };
+    }
+    requireThat(session?.expires > Date.now() && service.accessIsCurrent(session.actor.id, session.stamp),
+      'UNAUTHENTICATED', 401, '파일럿 접속 코드를 다시 입력해주세요.');
+    if (operation === 'auth.me') return { actor: session.actor, notice_version: NOTICE_VERSION };
+    return service.run(operation, session.actor, args);
+  }
   const server = httpServer(async (request, response) => {
     try {
       const host = request.headers.host;
-      requireThat(/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host ?? ''),
-        'FORBIDDEN', 403, '로컬 데모 주소로 접속해주세요.');
+      requireThat(pilot ? host === pilot.origin.host : /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host ?? ''),
+        'FORBIDDEN', 403, '설정된 ORBIS 주소로 접속해주세요.');
       const origin = request.headers.origin;
-      requireThat(!origin || origin === 'http://' + host, 'FORBIDDEN', 403, '같은 주소에서만 요청할 수 있습니다.');
+      const siteOrigin = pilot?.origin.origin ?? 'http://' + host;
+      requireThat(origin ? origin === siteOrigin : !pilot || request.method !== 'POST',
+        'FORBIDDEN', 403, '같은 주소에서만 요청할 수 있습니다.');
       const { pathname } = new URL(request.url, 'http://' + host);
       if (request.method === 'GET' && pathname === '/health') {
-        return send(response, 200, { ok: true, mode: 'local_demo', schema_version: SCHEMA_VERSION });
+        return send(response, 200, { ok: true, mode: pilot ? 'pilot' : 'local_demo', schema_version: SCHEMA_VERSION });
       }
       const route = pathname.match(/^\/(api|mock)\/([A-Za-z]+\.[A-Za-z]+)$/);
       if (route) {
         requireThat(request.method === 'POST', 'INVALID_REQUEST', 405, 'POST로 요청해주세요.');
         const [, mode, operation] = route;
+        requireThat(!pilot || (mode === 'api' && !operation.startsWith('demo.')), 'NOT_FOUND', 404, '지원하지 않는 작업입니다.');
         const service = services[mode];
         const args = await input(request);
+        if (pilot) return send(response, 200, { data: pilotRequest(operation, args, request, response) });
         let data;
         if (operation === 'subscription.apply') {
           data = service.run(operation, { id: 'subscription-public', role: 'public' }, args);
@@ -111,14 +175,7 @@ export function createServer({ filename = null, automatic = false, intervals = D
         } else if (operation === 'demo.signIn') {
           const actor = service.actor(args.account_id);
           requireThat(actor, 'NOT_FOUND', 404, '합성 계정을 찾을 수 없습니다.');
-          const token = randomUUID();
-          const time = Date.now();
-          for (const [key, session] of sessions) {
-            if (session.expires <= time) sessions.delete(key);
-          }
-          sessions.set(token, { actor, mode, expires: time + lifetime });
-          data = { token, actor, mode, schema_version: SCHEMA_VERSION, taxonomy_version: TAXONOMY_VERSION,
-            notice_version: NOTICE_VERSION };
+          data = sessionInfo(actor, mode);
         } else {
           const token = request.headers.authorization?.match(/^Bearer ([a-f0-9-]+)$/)?.[1];
           const session = sessions.get(token);
@@ -152,9 +209,25 @@ export function createServer({ filename = null, automatic = false, intervals = D
   });
   if (automatic) {
     let timer;
-    server.on('listening', () => {
+    let sending = false;
+    async function poll() {
       services.api.tick();
-      timer = setInterval(() => services.api.tick(), Math.min(1000, intervals.collection, intervals.outreach));
+      if (!pilot?.mailer || sending) return;
+      sending = true;
+      try {
+        const lease = services.api.leaseNotification();
+        if (!lease?.email) return;
+        const status = await pilot.mailer({ id: lease.job.id, email: lease.email });
+        services.api.finishNotification(lease.job.id, status);
+      } catch (error) {
+        console.error('ORBIS notification', error.code ?? error.name);
+      } finally {
+        sending = false;
+      }
+    }
+    server.on('listening', () => {
+      void poll();
+      timer = setInterval(poll, Math.min(1000, intervals.collection, intervals.outreach));
       timer.unref();
     });
     server.on('close', () => clearInterval(timer));
@@ -172,6 +245,28 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) throw new Error('ORBIS 배치 주기를 1~1440분으로 지정해주세요.');
     intervals[name] = minutes * 60_000;
   }
-  const server = createServer({ filename: join(root, '.data', 'demo-' + port + '.json'), automatic: true, intervals });
-  server.listen(port, '127.0.0.1', () => console.log('ORBIS 데모  http://127.0.0.1:' + port));
+  let pilot;
+  let filename = join(root, '.data', 'demo-' + port + '.json');
+  if (process.env.ORBIS_MODE === 'pilot') {
+    const origin = new URL(process.env.ORBIS_PILOT_ORIGIN);
+    const local = origin.protocol === 'http:' && origin.hostname === '127.0.0.1' && Number(origin.port) === port;
+    if (!(local || origin.protocol === 'https:') || origin.href !== origin.origin + '/') {
+      throw new Error('ORBIS_PILOT_ORIGIN은 HTTPS 사이트 주소 또는 실제 루프백 주소여야 합니다.');
+    }
+    filename = process.env.ORBIS_PILOT_DATA_FILE;
+    if (!filename || !isAbsolute(filename)) throw new Error('ORBIS_PILOT_DATA_FILE에 영구 저장소의 절대 경로를 지정해주세요.');
+    const key = process.env.ORBIS_RESEND_API_KEY;
+    const from = process.env.ORBIS_MAIL_FROM;
+    if (Boolean(key) !== Boolean(from) || (key && local)) throw new Error('이메일 발송은 HTTPS 주소와 발송 키·발신자가 필요합니다.');
+    pilot = { origin, operatorKey: process.env.ORBIS_OPERATOR_KEY,
+      mailer: key && resendMailer({ key, from, origin: origin.origin }) };
+  } else if (process.env.ORBIS_MODE && process.env.ORBIS_MODE !== 'demo') {
+    throw new Error('ORBIS_MODE는 pilot 또는 demo로 지정해주세요.');
+  }
+  if (pilot) lockPilotFile(filename);
+  const server = createServer({ filename, pilot, automatic: true, intervals });
+  if (pilot) {
+    for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close(() => process.exit(0)));
+  }
+  server.listen(port, '127.0.0.1', () => console.log('ORBIS ' + (pilot ? '파일럿 ' + pilot.origin.origin : '데모 http://127.0.0.1:' + port)));
 }

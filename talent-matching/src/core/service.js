@@ -8,6 +8,11 @@ import { allowedActions, factsFor, owns, pairVersion, projectMatch, visible } fr
 import { matchContext, recordFeedback } from '../features/match-feedback/events.js';
 import { feedbackSummary } from '../features/match-feedback/summary.js';
 import {
+  accessCode, accessHash, changePilotAccess, createPilotAccount, erasePilotRecord, pilotAccountList,
+  pilotPreferences, setPilotPreferences,
+} from './pilot.js';
+import { finishNotice, leaseNotice } from './outbox.js';
+import {
   confirmationIssues, identifier, isConfirmed, isObject, requireVersion, validateFields, writableFields,
 } from './records.js';
 
@@ -28,7 +33,7 @@ function pairRecord(state, actor, args, { mutation = false, protection = false }
   const pair = Object.hasOwn(state.pairs, args.match_id) && state.pairs[args.match_id];
   exists(pair);
   const facts = factsFor(state, pair);
-  exists(protection ? owns(pair, facts, actor) : visible(pair, facts, actor));
+  exists(protection ? owns(pair, facts, actor) : visible(state, pair, facts, actor));
   if (mutation && (args.candidate_version !== pair.candidate_version || args.position_version !== pair.position_version
     || facts.profile.version !== pair.candidate_version || facts.position.version !== pair.position_version)) {
     throw new ApiError('STALE_VERSION', 409, '양쪽의 최신 버전을 다시 불러와주세요.');
@@ -160,6 +165,7 @@ function consent(state, actor, args) {
 function cancelConsents(state, actor, purpose, context, reason) {
   if (purpose === 'collection') {
     writeDecision(state, actor, 'internal_match', context.scope, context.profile.version, 'withdrawn');
+    if (state.pilot) delete state.pilot.subscriptions[actor.id];
   }
   for (const pair of context.pairs) cancelRelease(state, pair, purpose + '_' + reason, purpose);
 }
@@ -187,6 +193,9 @@ function interest(state, actor, args, pair, facts, _fault, time) {
     recordFeedback(state, pair, {
       type: args.interest, reported_by: actor.role, occurred_at: new Date(time).toISOString(),
     }, actor, time);
+    if (state.pilot && pair.candidate_interest === 'interested' && pair.company_interest === 'interested' && !facts.summary) {
+      pair.requests.summary_share = true;
+    }
   }
   return { match_id: pair.id, interest: args.interest };
 }
@@ -222,12 +231,13 @@ function connect(state, actor, args, pair, facts, deliveryFault) {
     throw new ApiError('DELIVERY_UNCONFIRMED', 503, '모의 전달이 확인되지 않았습니다. 상태를 확인한 뒤 다시 시도해주세요.');
   }
   const deliveryId = randomUUID();
+  const status = state.pilot ? 'shared' : 'simulated';
   state.deliveries[deliveryId] = {
     id: deliveryId, match_id: pair.id, version: pairVersion(pair),
-    fields: facts.identity.fields, status: 'simulated', at: now(),
+    fields: facts.identity.fields, status, at: now(),
   };
   pair.delivery_id = deliveryId;
-  return { match_id: pair.id, delivery_id: deliveryId, status: 'simulated' };
+  return { match_id: pair.id, delivery_id: deliveryId, status };
 }
 
 function stop(state, actor, args) {
@@ -250,6 +260,8 @@ function stop(state, actor, args) {
 }
 
 const reads = {
+  'pilot.accounts': pilotAccountList,
+  'pilot.preferences': pilotPreferences,
   'candidate.readDraft': (state, actor, args) => draft(state, 'candidate', candidateRecord(state, actor, args)),
   'position.readDraft': (state, actor, args) => draft(state, 'position', positionRecord(state, actor, args)),
   'position.list': (state, actor) => {
@@ -261,7 +273,7 @@ const reads = {
     authorized(!args.view_as || args.view_as === actor.role);
     return Object.values(state.pairs).flatMap(pair => {
       const facts = factsFor(state, pair);
-      if (!visible(pair, facts, actor) || (args.position_id && pair.position_id !== args.position_id)) return [];
+      if (!visible(state, pair, facts, actor) || (args.position_id && pair.position_id !== args.position_id)) return [];
       return [projectMatch(state, pair, facts, actor)];
     });
   },
@@ -290,6 +302,9 @@ const outcomeFeedback = {
 };
 
 const writes = {
+  'pilot.createAccount': createPilotAccount,
+  'pilot.access': changePilotAccess,
+  'pilot.preferencesSet': (state, actor, args, _fault, time) => setPilotPreferences(state, actor, args, time),
   'candidate.saveDraft': (s, a, p) => save(s, a, p, 'candidate', candidateRecord(s, a, p)),
   'candidate.confirm': (s, a, p) => confirmRecord(s, a, p, 'candidate', candidateRecord(s, a, p)),
   'position.create': (state, actor) => {
@@ -321,7 +336,8 @@ const writes = {
     const { pair } = pairRecord(state, actor, args, { mutation: true });
     requireThat(args.criteria_version === matchContext(pair).criteria_version,
       'STALE_VERSION', 409, '추천 기준 버전을 다시 불러와주세요.');
-    return recordFeedback(state, pair, args, actor, time);
+    const result = args.occurred_at === undefined ? { ...args, occurred_at: new Date(time).toISOString() } : args;
+    return recordFeedback(state, pair, result, actor, time);
   },
   'protection.withdraw': withdraw,
   'protection.stop': stop,
@@ -336,8 +352,11 @@ const writes = {
     return { paused: args.paused };
   },
   'subscription.apply': (state, actor, args, _fault, time) => {
-    authorized(actor.role === 'public');
-    return applyForSubscription(state, args, time);
+    authorized(actor.role === (state.pilot ? 'company' : 'public'));
+    const application = state.pilot ? {
+      ...args, actor_id: actor.id, company: state.organizations[actor.org_id].name, email: state.contacts[actor.id].email,
+    } : args;
+    return applyForSubscription(state, application, time);
   },
   'protection.request': (state, actor, args) => {
     authorized(actor.role === 'candidate' || actor.role === 'company');
@@ -351,7 +370,8 @@ const writes = {
     authorized(actor.role === 'operator');
     const item = Object.hasOwn(state.protection_requests, args.request_id) && state.protection_requests[args.request_id];
     exists(item);
-    item.status = 'resolved_simulated';
+    if (state.pilot && item.status === 'follow_up_pending' && item.stage === 'deletion') erasePilotRecord(state, item);
+    item.status = state.pilot ? 'resolved' : 'resolved_simulated';
     return { id: item.id, status: item.status };
   },
 };
@@ -380,6 +400,28 @@ export function createService({ initial = seed(), persist = () => {}, mock = fal
   return {
     accounts: () => Object.values(state.accounts),
     actor: id => identifier(id) && Object.hasOwn(state.accounts, id) ? state.accounts[id] : null,
+    authenticate(code) {
+      if (!state.pilot || !accessCode(code)) return null;
+      const hash = accessHash(code);
+      const entry = Object.entries(state.pilot.credentials).find(([, credential]) => credential.active && credential.hash === hash);
+      return entry ? { actor: state.accounts[entry[0]], stamp: hash } : null;
+    },
+    accessIsCurrent(id, stamp) {
+      const credential = state.pilot?.credentials[id];
+      return Boolean(credential?.active && credential.hash === stamp);
+    },
+    leaseNotification() {
+      if (!state.pilot?.emailEnabled) return null;
+      const next = structuredClone(state);
+      const lease = leaseNotice(next, clock());
+      if (lease) commit(next);
+      return lease;
+    },
+    finishNotification(id, status) {
+      const next = structuredClone(state);
+      finishNotice(next, id, status);
+      commit(next);
+    },
     tick() {
       const time = clock();
       if (!automatic || state.automation.paused || time < resumeAfter) return;

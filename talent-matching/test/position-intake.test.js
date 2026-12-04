@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { NOTICE_VERSION, confirmed } from '../public/contract.js';
 import { positionQuestions } from '../public/features/position-intake.js';
+import { fieldsFromForm } from '../public/features/company.js';
 import { createService } from '../src/core/service.js';
 import { validateFields } from '../src/core/records.js';
 import { main } from '../src/features/position-intake/cli.js';
@@ -127,6 +128,39 @@ test('공고는 조직 출처 식별자와 함께 비교해 다른 기업 포지
   const unknown = planImport({ file: { ...example('moraesoft-postings-v1.json'), organization: { source_id: 'unknown-co' } } });
   assert.equal(unknown.organization.org_id, null);
   assert.ok(unknown.items.every(item => item.apply_state === 'needs_info' && item.issues[0] === 'organization'));
+});
+
+test('구분 문자가 들어간 이전 등록 이력을 다른 조직에 연결하지 않는다', () => {
+  const portal = example('moraesoft-postings-v1.json');
+  const registry = { ...emptyRegistry(), organizations: { 'demo-tier': 'org-a', 'demo-tier/group': 'org-b' },
+    postings: { 'demo-tier/group/demo-posting': { position_id: 'position-a', org_id: 'org-a', status: 'open' } } };
+  const file = { ...portal, organization: { source_id: 'demo-tier/group' },
+    postings: [{ ...base, source_id: 'demo-posting' }] };
+  const plan = planImport({ file, registry });
+  const [item] = plan.items;
+  assert.equal(item.action, 'new');
+  assert.equal(item.position_id, null);
+  const applied = applyPlan(registry, plan, { [item.key]: 'position-b' });
+  assert.equal(applied.postings['demo-tier/group/demo-posting'].position_id, 'position-a');
+  assert.equal(planImport({ file, registry: applied }).items[0].position_id, 'position-b');
+});
+
+test('공고 폼에서 6~18개월과 비공개 연봉을 정밀도 손실 없이 재저장한다', () => {
+  const { fields } = normalizePosting(base);
+  fields.experience_months = confirmed({ min: 6, max: 18 });
+  fields.compensation = confirmed({ min: 40000001, max: 50000001 });
+  fields.compensation_public = false;
+  const values = { status: 'open', title: fields.title, duties: fields.duties, role: 'backend',
+    employment: 'permanent', work_mode: 'hybrid', region: 'pangyo', experience_min: '6', experience_max: '18',
+    start_by: '2027-03-01', compensation_min: '40000001', compensation_max: '50000001', compensation_negotiable: '' };
+  const elements = Object.fromEntries(Object.entries(values).map(([name, value]) => [name, { value }]));
+  elements.no_required_skills = { checked: false };
+  elements.compensation_public = { checked: false };
+  const form = { elements, querySelectorAll: query => [{ value: query.includes('required') ? 'java' : 'spring' }] };
+  const saved = fieldsFromForm(form, fields);
+  assert.deepEqual(saved.experience_months, fields.experience_months);
+  assert.deepEqual(saved.compensation, fields.compensation);
+  assert.equal(saved.compensation_public, false);
 });
 
 test('종료 공고가 등록 이력에 없으면 새로 만들지 않음', () => {

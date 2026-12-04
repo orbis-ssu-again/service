@@ -14,6 +14,10 @@ export const ACTION_LABELS = {
 export const emptyRegistry = () => ({ format: REGISTRY_FORMAT, organizations: {}, postings: {} });
 
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const lookup = (object, key) => Object.hasOwn(object, key) ? object[key] : null;
+const postingKey = (organization, source) => organization.includes('/') || source.includes('/')
+  ? JSON.stringify([encodeURIComponent(organization), encodeURIComponent(source)])
+  : organization + '/' + source;
 
 function stableJson(value) {
   if (Array.isArray(value)) return '[' + value.map(stableJson).join(',') + ']';
@@ -61,14 +65,16 @@ export function planImport({ file, registry, generatedAt = new Date().toISOStrin
   readPostingsFile(file);
   const history = readRegistry(registry);
   const orgSource = file.organization.source_id.trim();
-  const orgId = history.organizations[orgSource] ?? null;
+  const orgId = lookup(history.organizations, orgSource);
   const seen = new Set();
   const items = [];
 
   for (const posting of file.postings) {
     const normalized = normalizePosting(posting);
-    const key = orgSource + '/' + (normalized.source_id ?? '?');
-    const previous = normalized.source_id && Object.hasOwn(history.postings, key) ? history.postings[key] : null;
+    const source = normalized.source_id;
+    const key = postingKey(orgSource, source ?? '?');
+    const stored = source && (lookup(history.postings, key) ?? lookup(history.postings, orgSource + '/' + source));
+    const previous = stored && orgId && stored.org_id === orgId ? stored : null;
     const item = {
       key, source_id: normalized.source_id, title: normalized.fields?.title ?? String(posting?.title ?? ''),
       action: null, position_id: previous?.position_id ?? null, changed_fields: [],
@@ -133,7 +139,9 @@ export function planImport({ file, registry, generatedAt = new Date().toISOStrin
  */
 export function applyPlan(registry, plan, applied = {}) {
   const next = structuredClone(readRegistry(registry));
-  if (plan.organization.org_id) next.organizations[plan.organization.source_id] = plan.organization.org_id;
+  if (plan.organization.org_id) Object.defineProperty(next.organizations, plan.organization.source_id, {
+    value: plan.organization.org_id, enumerable: true, writable: true, configurable: true,
+  });
   for (const item of plan.items) {
     if (item.apply_state !== 'pending') continue;
     const positionId = item.position_id ?? applied[item.key];

@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { allow, validate } from './errors.js';
-import { currentPair, evaluate } from './matching.js';
+import { currentPair, evaluate, handoff } from './matching.js';
 import { nameConsent } from './policy.js';
-import { matchContext } from '../features/match-feedback/events.js';
+import { contextKey, matchContext } from '../features/match-feedback/events.js';
+import { isParticipantActive } from './pilot.js';
+import { queueMatchNotices } from './outbox.js';
+import { isConfirmed } from './records.js';
 
 export const BATCH_NAMES = ['collection', 'outreach'];
 export const DEFAULT_INTERVALS = { collection: 60 * 60_000, outreach: 15 * 60_000 };
@@ -29,8 +32,14 @@ function collectRecords(directory, records) {
 }
 
 function collect(state, automation, at) {
-  const candidates = collectRecords(demoDirectory.candidates, state.profiles);
-  const positions = collectRecords(demoDirectory.positions, state.positions);
+  const catalogRow = ({ id, version }) => ({ id, version, channel: 'inbox' });
+  const candidates = state.pilot
+    ? Object.values(state.profiles).filter(profile => isParticipantActive(state, profile.id) && handoff(state, profile) === 'received').map(catalogRow)
+    : collectRecords(demoDirectory.candidates, state.profiles);
+  const positions = state.pilot
+    ? Object.values(state.positions).filter(position => isParticipantActive(state, position.org_id) && isConfirmed(position)
+      && position.fields.status === 'open' && nameConsent(state, position)).map(catalogRow)
+    : collectRecords(demoDirectory.positions, state.positions);
   const previous = new Map([...(automation.catalog?.candidates ?? []), ...(automation.catalog?.positions ?? [])]
     .map(row => [row.id, row.version]));
   automation.catalog = { candidates, positions, collected_at: at };
@@ -52,14 +61,14 @@ function prepareMessages(candidate, position, role, context) {
       recipient: 'company', channel: position.channel,
       message: 'ORBIS에서 ' + role + ' 포지션의 기술·경력 조건에 맞는 후보를 찾았습니다. 후보 요약 검토에 관심 있으신가요?',
     },
-  ].map(message => ({ ...message, ...context, state: 'simulated' }));
+  ].map(message => ({ ...message, ...context, state: message.channel === 'inbox' ? 'posted' : 'simulated' }));
 }
 
 function report(state, automation, at) {
   allow(automation.catalog, '수집 배치를 먼저 실행해주세요.');
   allow(!state.paused, '신규 공개·연결 보호가 켜져 있어 연락을 진행할 수 없습니다.');
   const stats = { compared: 0, eligible: 0, ineligible: 0, needs_confirmation: 0,
-    blocked: 0, stale: 0, duplicate: 0, simulated: 0 };
+    blocked: 0, stale: 0, duplicate: 0, simulated: 0, posted: 0 };
   const items = new Map(Object.values(state.pairs).map(item => [item.candidate_id + ':' + item.position_id, item]));
   for (const candidate of automation.catalog.candidates) {
     for (const position of automation.catalog.positions) {
@@ -84,7 +93,9 @@ function report(state, automation, at) {
         stats.blocked += 1;
         continue;
       }
-      if (automation.deliveries[key]) {
+      if (state.pilot && !pair) continue;
+      const deliveryKey = state.pilot ? contextKey(matchContext(pair)) : key;
+      if (automation.deliveries[deliveryKey]) {
         stats.duplicate += 1;
         continue;
       }
@@ -92,14 +103,19 @@ function report(state, automation, at) {
       const messages = prepareMessages(candidate, position, role, {
         pair: key, title: job.fields.title, sent_at: at,
       });
-      automation.deliveries[key] = {
+      automation.deliveries[deliveryKey] = {
         sent_at: at, messages,
         ...(pair && { feedback_context: {
           ...matchContext(pair), candidate_id: candidate.id, position_id: position.id,
           role: job.fields.role.value, sent_at: at, delivered_at: { candidate: at, company: at },
         } }),
       };
-      stats.simulated += messages.length;
+      if (state.pilot) {
+        queueMatchNotices(state, pair, job.org_id, deliveryKey, at);
+        stats.posted += messages.length;
+      } else {
+        stats.simulated += messages.length;
+      }
     }
   }
   return stats;
@@ -110,7 +126,8 @@ export function runBatch(state, kind, trigger, time) {
   const automation = ensureAutomation(state);
   const stamp = new Date(time).toISOString();
   const stats = kind === 'collection' ? collect(state, automation, stamp) : report(state, automation, stamp);
-  const run = { id: randomUUID(), kind, trigger, finished_at: stamp, status: 'completed', stats };
+  const run = { id: randomUUID(), kind, trigger, finished_at: stamp, status: 'completed', stats,
+    ...(state.pilot && { pilot: true }) };
   automation.last[kind] = run;
   automation.runs.unshift(run);
   automation.runs = automation.runs.slice(0, 100);
@@ -134,13 +151,21 @@ export function batchOverview(state, { intervals, enabled, time, error }) {
     };
   }
   return {
+    pilot: Boolean(state.pilot),
+    ...(state.pilot && { email: {
+      enabled: state.pilot.emailEnabled,
+      pending: Object.values(state.pilot.outbox).filter(item => ['queued', 'sending'].includes(item.status)).length,
+      accepted: Object.values(state.pilot.outbox).filter(item => item.status === 'accepted').length,
+      failed: Object.values(state.pilot.outbox).filter(item => item.status === 'failed').length,
+    } }),
     enabled, paused: automation.paused, outreach_blocked: state.paused,
     error, scheduled, catalog: automation.catalog ? automation.last.collection.stats : null,
     history: automation.runs.slice(0, 12),
     messages: Object.values(automation.deliveries).reverse().flatMap(item => item.messages).slice(0, 12),
     total_messages: Object.values(automation.deliveries).reduce((count, item) => count + item.messages.length, 0),
     applications: Object.values(automation.applications).reverse()
-      .slice(0, 8).map(({ id, company, position, received_at }) => ({ id, company, position, received_at })),
+      .slice(0, 8).map(({ id, company, position, received_at, email }) =>
+        ({ id, company, position, received_at, ...(state.pilot && { email }) })),
     total_applications: Object.keys(automation.applications).length,
   };
 }
@@ -159,6 +184,7 @@ export function applyForSubscription(state, args, time) {
   validate(!invalid.length, '신청에 필요한 항목을 확인해주세요.', { fields: invalid });
   const application = {
     id: randomUUID(), company, email, position, agreed: true,
+    ...(state.pilot && { actor_id: args.actor_id }),
     received_at: new Date(time).toISOString(), status: 'received',
   };
   ensureAutomation(state).applications[application.id] = application;

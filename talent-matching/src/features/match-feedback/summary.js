@@ -87,7 +87,7 @@ export function feedbackSummary(state, { role = 'backend', observation_days = 14
     criteriaVersions: [CRITERIA_VERSION],
   };
   return {
-    role, dataset, observation_days,
+    role, dataset, observation_days, ...(state.pilot && { pilot: true }),
     cohort_start: new Date(start).toISOString().slice(0, 10),
     cohort_end: new Date(time).toISOString().slice(0, 10),
     rows: summarizeFeedback({ ...input, role, start, end: time, observationDays: observation_days }),

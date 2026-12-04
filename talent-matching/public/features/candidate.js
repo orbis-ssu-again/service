@@ -5,6 +5,7 @@ const labels = {
   intent: '구직 의향', roles: '희망 직무', skills: '기술', preferred_skills: '활용 희망 기술 순서',
   experience_months: '실무 개월 수', work_modes: '희망 근무 방식', available_from: '입사 가능일',
   employment: '희망 고용 형태', regions: '희망 근무 지역', excluded_org_ids: '제외 기업',
+  compensation: '희망 연봉',
   prior_position_ids: '이미 지원한 포지션', evidence: '프로젝트에서 직접 한 작업',
   active: '구직 중', inactive: '구직하지 않음', undecided: '미정', unanswered: '미응답',
   confirmed: '값 입력', negotiable: '협의 가능', no_preference: '선호 없음', not_applicable: '해당 사항 없음',
@@ -44,6 +45,21 @@ function multipleControl(key, condition, choices) {
 function scalarControl(key, condition, attrs, read, options = ['confirmed', 'undecided']) {
   const input = el('input', { 'aria-label': labels[key], value: condition.value ?? '', ...attrs });
   return conditionControl(key, condition, options, el('label', { class: 'form-field' }, input), () => read(input));
+}
+
+function compensationControl(condition) {
+  const input = (label, value) => el('label', { class: 'form-field' }, label,
+    el('input', { type: 'number', value, min: 1, max: 1000000000, step: 1, required: true }));
+  const min = input('최소 연봉(원, 세전)', condition.value?.min);
+  const max = input('최대 연봉(원, 세전)', condition.value?.max);
+  return conditionControl('compensation', condition, ['confirmed', 'no_preference', 'undecided'], [min, max], () => {
+    const low = min.querySelector('input');
+    const high = max.querySelector('input');
+    if (!low.checkValidity() || !high.checkValidity() || low.valueAsNumber > high.valueAsNumber) {
+      throw new Error('희망 최소·최대 연봉 범위를 확인해주세요.');
+    }
+    return { min: low.valueAsNumber, max: high.valueAsNumber };
+  });
 }
 
 function projectEditor(evidence, onChange) {
@@ -102,6 +118,7 @@ function buildEditor(fields, onChange, onSave) {
     available_from: scalarControl('available_from', fields.available_from, { type: 'date' }, input => input.value),
     employment: multipleControl('employment', fields.employment, taxonomy.employment),
     regions: multipleControl('regions', fields.regions, taxonomy.region),
+    compensation: compensationControl(fields.compensation),
   };
   for (const key of ['excluded_org_ids', 'prior_position_ids']) {
     fieldsByControl[key] = scalarControl(key, { ...fields[key], value: fields[key].value?.join(', ') },
@@ -141,13 +158,15 @@ function buildEditor(fields, onChange, onSave) {
 function savedProfile(draft) {
   const { fields } = draft;
   const details = ['roles', 'skills', 'experience_months', 'work_modes', 'available_from',
-    'employment', 'regions', 'excluded_org_ids', 'prior_position_ids'];
+    'employment', 'regions', 'compensation', 'excluded_org_ids', 'prior_position_ids'];
   return el('div', { class: 'stack' },
     el('dl', {},
       el('dt', {}, labels.intent), el('dd', {}, labelFor(fields.intent)),
       details.flatMap(key => [
         el('dt', {}, labels[key]),
-        el('dd', {}, viewCondition(fields[key]) + (key === 'experience_months' && fields[key].status === 'confirmed' ? '개월' : '')),
+        el('dd', {}, key === 'compensation' && fields.compensation.status === 'confirmed'
+          ? Object.values(fields.compensation.value).map(value => value.toLocaleString('ko-KR') + '원').join(' ~ ')
+          : viewCondition(fields[key]) + (key === 'experience_months' && fields[key].status === 'confirmed' ? '개월' : '')),
       ]),
       el('dt', {}, labels.preferred_skills), el('dd', {}, format(fields.preferred_skills))),
     fields.evidence.length
@@ -196,6 +215,7 @@ export async function mount(root, { api }) {
     collection.replaceChildren(panel(
       el('h2', {}, '수집·이용 선택'),
       el('p', { class: 'meta' }, '프로필 저장과 관리를 위한 선택입니다. 내부 매칭 참여는 정리본 확인 후 따로 선택합니다.'),
+      api.pilot ? el('p', { class: 'meta' }, '파일럿 운영자는 프로필과 접속 정보를 관리합니다. 기업 제공 항목은 매칭별로 직접 선택할 수 있으며, 아래에서 정정이나 삭제를 요청할 수 있습니다.') : null,
       row(pill(draft.collection_consent ? '수집·이용 동의' : '수집·이용 미동의'),
         draft.collection_consent
           ? button('수집·이용 철회', () => withdraw('collection'), 'danger')

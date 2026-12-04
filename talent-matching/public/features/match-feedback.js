@@ -11,7 +11,8 @@ const select = (values, selected) => el('select', {}, options(values, selected))
 
 export function feedbackResults(report, { header, entryLink = false } = {}) {
   return panel(
-    row(el('h2', {}, '추천 기준별 성과'), pill(report.dataset === 'example' ? '합성 A/B 예제' : '데모 기록')),
+    row(el('h2', {}, '추천 기준별 성과'), pill(report.dataset === 'example' ? '합성 A/B 예제'
+      : report.pilot ? '파일럿 기록' : '데모 기록')),
     header,
     el('p', { class: 'meta' },
       REPORT_ROLES[report.role] + ' · 제안 기간 ' + report.cohort_start + ' ~ ' + report.cohort_end + ' (UTC) · 양측 전달 후 '
@@ -39,7 +40,8 @@ export function feedbackResults(report, { header, entryLink = false } = {}) {
 export function feedbackComparison(report, change, control) {
   const role = select(REPORT_ROLES, report.role);
   const duration = select(Object.fromEntries(OBSERVATION_DAYS.map(days => [days, days + '일'])), report.observation_days);
-  const dataset = select({ live: '이 환경의 제안 기록', example: '합성 A/B 예제' }, report.dataset);
+  const dataset = select(report.pilot ? { live: '파일럿 제안' }
+    : { live: '이 환경의 제안 기록', example: '합성 A/B 예제' }, report.dataset);
   const filters = el('div', { class: 'row feedback-filters' },
     field('데이터', dataset),
     field('직무', role),
@@ -54,9 +56,8 @@ function editor(item, api, control) {
   const reporter = el('select');
   const reason = select(FEEDBACK_REASONS, 'unknown');
   const reasonField = field('거절 사유', reason);
-  const date = new Date();
-  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
-  const time = el('input', { type: 'datetime-local', value: local, required: true });
+  const time = el('input', { type: 'datetime-local' });
+  let pending;
   let participantResponse;
   function updateFields() {
     const isResponse = PARTICIPANT_RESPONSES.includes(type.value);
@@ -72,16 +73,21 @@ function editor(item, api, control) {
   updateFields();
   const save = () => {
     if (!time.reportValidity()) throw new Error('발생 시각을 입력해주세요.');
-    return api.write('match.recordFeedback', {
+    const data = {
       match_id: item.match_id, candidate_version: item.candidate_version,
       position_version: item.position_version, criteria_version: item.criteria_version,
       type: type.value, reported_by: reporter.value, reason: reasonField.hidden ? null : reason.value,
-      occurred_at: new Date(time.value).toISOString(),
-    });
+    };
+    if (time.value) data.occurred_at = new Date(time.value).toISOString();
+    const signature = JSON.stringify(data);
+    if (pending?.signature !== signature) {
+      pending = { signature, id: crypto.randomUUID() };
+    }
+    return api.write('match.recordFeedback', data, pending.id);
   };
   return el('details', { class: 'feedback-editor stack' }, el('summary', {}, '응답·결과 입력'),
     field('결과 유형', type), field('보고 주체', reporter), reasonField,
-    field('발생 시각 (현지)', time), control('피드백 기록', save, 'primary'));
+    field('발생 시각 (비우면 현재)', time), control('피드백 기록', save, 'primary'));
 }
 
 export function matchFeedback(item, api, control) {

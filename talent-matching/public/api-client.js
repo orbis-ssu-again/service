@@ -39,3 +39,25 @@ export async function signIn(mode, accountId) {
 
 export const submitSubscription = (args, operationId) =>
   request('api', 'subscription.apply', { ...args, operation_id: operationId });
+
+export async function pilotMode() {
+  const response = await fetch('/health');
+  const status = await response.json();
+  return status.mode === 'pilot';
+}
+
+export async function pilotSignIn(code) {
+  await request('api', 'auth.signIn', { code });
+}
+
+export async function pilotSession() {
+  const read = (operation, args = {}) => request('api', operation, args);
+  const session = await read('auth.me');
+  return {
+    actor: session.actor, mode: 'api', pilot: true, noticeVersion: session.notice_version, read,
+    write(operation, args = {}, operationId = crypto.randomUUID()) {
+      return read(operation, { ...args, operation_id: operationId });
+    },
+    signOut: () => read('auth.signOut'),
+  };
+}

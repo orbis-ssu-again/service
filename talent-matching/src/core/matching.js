@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isConfirmed } from './records.js';
 import { CRITERIA_VERSION } from '../features/match-feedback/events.js';
+import { isParticipantActive } from './pilot.js';
 
 export function decision(state, purpose, scope, version) {
   const item = state.decisions[purpose + ':' + scope];
@@ -18,7 +19,8 @@ export function handoff(state, profile) {
 export function currentPair(state, pair) {
   const profile = state.profiles[pair.candidate_id];
   const position = state.positions[pair.position_id];
-  return handoff(state, profile) === 'received' && isConfirmed(position) && position.fields.status === 'open';
+  return Boolean(profile && position && isParticipantActive(state, profile.id) && isParticipantActive(state, position.org_id)
+    && handoff(state, profile) === 'received' && isConfirmed(position) && position.fields.status === 'open');
 }
 
 export function reconcilePairs(state) {

@@ -18,7 +18,8 @@ function statsOf(run) {
   const s = run.stats;
   return run.kind === 'collection'
     ? '구직자 ' + s.candidates + '명 · 포지션 ' + s.positions + '건 · 신규 ' + s.added + '건 · 갱신 ' + s.updated + '건'
-    : '검토 ' + s.compared + '쌍 · 적합 ' + s.eligible + '쌍 · 모의 발송 ' + s.simulated + '건';
+    : '검토 ' + s.compared + '쌍 · 적합 ' + s.eligible + '쌍 · '
+      + (run.pilot ? '받은 제안 등록 ' + s.posted : '모의 발송 ' + s.simulated) + '건';
 }
 
 function pipelineStage(name, data, run) {
@@ -93,7 +94,7 @@ function render(data, control) {
     el('section', { class: 'metrics-grid', 'aria-label': '운영 지표' },
       metric('수집 구직자', collection?.candidates, '명'),
       metric('수집 채용기업', collection?.companies, '곳'),
-      metric('누적 모의 발송', data.total_messages, '건'),
+      metric(data.pilot ? '받은 제안 등록' : '누적 모의 발송', data.total_messages, '건'),
       metric('기업 구독 신청', data.total_applications, '건')),
     el('div', { class: 'overview-grid' },
       el('section', { class: 'panel pipeline stack' }, el('h2', {}, '배치 흐름'),
@@ -102,16 +103,22 @@ function render(data, control) {
           pipelineStage('outreach', data, control('매칭·연락 지금 실행', 'batch.run', { kind: 'outreach' })))),
       matchResults(lastOutreach)),
     data.feedback ? feedbackResults(data.feedback, { entryLink: true }) : null,
+    data.email ? el('section', { class: 'panel stack' }, el('h2', {}, '이메일 알림'),
+      el('p', { class: 'meta' }, data.email.enabled
+        ? '처리 대기 ' + data.email.pending + '건 · 발송 서비스 접수 ' + data.email.accepted + '건 · 실패 ' + data.email.failed + '건'
+        : '이메일 발송 설정 대기 · 제안은 참가자의 받은 제안에 표시됩니다.')) : null,
     el('div', { class: 'activity-grid' },
       historyPanel(data.history),
       feed('최근 제안 메시지', data.messages.map(item => el('li', {},
         el('div', { class: 'row spread' }, el('strong', {}, item.recipient === 'candidate' ? '구직자' : '기업'),
-          el('span', { class: 'pill kind' }, (item.channel === 'linkedin' ? 'LinkedIn' : '이메일') + ' · 모의')),
+          el('span', { class: 'pill kind' }, item.channel === 'inbox' ? '받은 제안'
+            : (item.channel === 'linkedin' ? 'LinkedIn' : '이메일') + ' · 모의')),
         el('p', {}, item.message))), '기록된 제안 메시지가 없습니다.')),
     feed('최근 구독 신청', data.applications.map(item => el('li', {},
       el('div', { class: 'row spread' }, el('strong', {}, item.company),
         el('time', { datetime: item.received_at }, time(item.received_at))),
-      el('p', {}, item.position))), '접수된 신청이 없습니다.'),
+      el('p', {}, item.position),
+      item.email ? el('p', { class: 'meta' }, item.email) : null)), '접수된 신청이 없습니다.'),
   ];
 }
 

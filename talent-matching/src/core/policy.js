@@ -1,6 +1,7 @@
 import { SCHEMA_VERSION, SHARE_FIELDS, TAXONOMY_VERSION } from '../../public/contract.js';
 import { currentPair, decision, evaluate } from './matching.js';
 import { feedbackTimeline, matchContext } from '../features/match-feedback/events.js';
+import { currentProposal } from './proposals.js';
 
 export const pairVersion = pair => pair.candidate_version + ':' + pair.position_version;
 export const nameConsent = (state, position) => decision(state, 'company_name', position.id, position.version);
@@ -19,10 +20,11 @@ export function factsFor(state, pair) {
     && matching.eligibility === 'eligible';
   const bothInterested = pair.candidate_interest === 'interested' && pair.company_interest === 'interested';
   const connected = summaryApproved && bothInterested && identity && pair.delivery_id
-    && state.deliveries[pair.delivery_id]?.status === 'simulated';
+    && state.deliveries[pair.delivery_id]?.status === (state.pilot ? 'shared' : 'simulated');
+  const proposed = current && matching.eligibility === 'eligible' && Boolean(name && currentProposal(state, pair));
   return {
     profile, position, matching, current, name, summary, identity, canPrepare,
-    summaryApproved, bothInterested, connected: Boolean(connected),
+    summaryApproved, bothInterested, proposed, connected: Boolean(connected),
   };
 }
 
@@ -35,8 +37,9 @@ export function owns(pair, facts, actor) {
   }
 }
 
-export function visible(pair, facts, actor) {
+export function visible(state, pair, facts, actor) {
   if (!owns(pair, facts, actor)) return false;
+  if (state.pilot && actor.role !== 'operator') return facts.proposed;
   switch (actor.role) {
     case 'operator': return true;
     case 'candidate': return facts.current && facts.matching.eligibility !== 'ineligible';
@@ -46,11 +49,12 @@ export function visible(pair, facts, actor) {
 }
 
 export function allowedActions(state, pair, facts, actor) {
-  if (!visible(pair, facts, actor)) return [];
+  if (!visible(state, pair, facts, actor)) return [];
   if (actor.role === 'operator') {
     const actions = [];
     if (facts.current && facts.matching.eligibility === 'needs_confirmation' && !state.paused) actions.push('request_clarification');
     if (!facts.canPrepare) return actions;
+    if (state.pilot && (!facts.proposed || !facts.bothInterested)) return actions;
     if (!pair.requests.summary_share && !facts.summary) actions.push('request_summary');
     if (facts.summary && !pair.summary_review) actions.push('approve_summary');
     if (facts.summaryApproved && facts.bothInterested && !pair.requests.identity_share && !facts.identity) actions.push('request_identity');
@@ -116,7 +120,7 @@ export function projectMatch(state, pair, facts, actor) {
       position: { id: position.id, version: position.version, company_name: facts.name, title: position.fields.title },
       clarification: pair.clarification,
       review: { summary: pair.summary_review, connection: pair.connection_review },
-      delivery: facts.connected ? { id: pair.delivery_id, status: 'simulated' } : null,
+      delivery: facts.connected ? { id: pair.delivery_id, status: state.deliveries[pair.delivery_id].status } : null,
     };
   }
   if (actor.role === 'candidate') {
@@ -132,13 +136,15 @@ export function projectMatch(state, pair, facts, actor) {
     }
     return {
       ...shared, position: publicPosition(facts), disclosure_requests,
+      ...(facts.proposed && state.pilot ? { proposal: true } : {}),
       checks: matching.checks.filter(check => check.key !== 'compensation' || position.fields.compensation_public),
       clarification: pair.clarification?.assignee === 'candidate' ? pair.clarification : null,
     };
   }
   return {
     ...shared, position: { id: position.id, title: position.fields.title },
-    summary: pick(summaryFields(facts), facts.summary.fields),
+    ...(facts.summaryApproved ? { summary: pick(summaryFields(facts), facts.summary.fields) } : {}),
+    ...(facts.proposed && state.pilot ? { proposal: true } : {}),
     ...(facts.connected && { identity: pick(state.contacts[profile.id], facts.identity.fields) }),
   };
 }
