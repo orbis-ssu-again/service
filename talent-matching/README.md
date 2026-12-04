@@ -36,8 +36,9 @@ npm test
 | 2. 기업 채용요청 | [/company](http://127.0.0.1:4310/company) · 모래소프트 | [company.js](public/features/company.js) |
 | 3. 매칭·운영 | [/matches](http://127.0.0.1:4310/matches) · 운영자, 구직자 1, 모래소프트 | [matches.js](public/features/matches.js) |
 
-팀별 파일은 `export async function mount(root, { api })`를 제공합니다. `api.actor`, `api.mode`, `api.noticeVersion`, `api.read(operation, args)`, `api.write(operation, args, operationId?)`를 사용합니다. 공통 API 클라이언트에서 세션을 처리합니다. `draftEditor`는 샘플 JSON 편집기이므로 팀원 1과 2는 담당 파일 안에서 자기 폼을 붙일 수 있습니다. 디자인 공통 요소는 [ui.js](public/ui.js), 값과 상태 사전은 [contract.js](public/contract.js)를 사용합니다.
+팀별 파일은 `export async function mount(root, { api })`를 제공합니다. `api.actor`, `api.mode`, `api.noticeVersion`, `api.read(operation, args)`, `api.write(operation, args, operationId?)`를 사용합니다. 공통 API 클라이언트에서 세션을 처리합니다. 디자인 공통 요소는 [ui.js](public/ui.js), 값과 상태 사전은 [contract.js](public/contract.js)를 사용합니다.
 
+- [구직자 등록과 모집 채널 JSON 미리보기](src/features/candidate-intake/README.md)
 - [API 계약과 시연 순서](docs/채용에이전트/API_연동.md)
 - [사업·제품 기획안](docs/채용에이전트/ORBIS_사업·제품_기획안.md)
 

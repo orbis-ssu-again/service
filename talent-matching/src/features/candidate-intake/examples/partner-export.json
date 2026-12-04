@@ -1,0 +1,156 @@
+{
+  "format": "orbis-recruiting-candidates/0.1",
+  "notice_version": "pilot-notice/1",
+  "records": [
+    {
+      "source_ref": "synth:ready",
+      "intent": "active",
+      "role": "backend",
+      "skills": [
+        "Java",
+        "JS",
+        "java"
+      ],
+      "experience_months": 0,
+      "available_from": "미정",
+      "work_modes": [
+        "hybrid"
+      ],
+      "excluded_org_ids": [],
+      "prior_position_ids": [],
+      "evidence": [
+        {
+          "id": "personal-api",
+          "skills": [
+            "Java",
+            "JS"
+          ],
+          "description": "개인 프로젝트에서 API와 통합 테스트를 작성했습니다."
+        }
+      ],
+      "self_confirmed": true,
+      "collection_consent": true,
+      "internal_match_consent": true
+    },
+    {
+      "source_ref": "synth:repeated",
+      "intent": "active",
+      "role": "backend",
+      "skills": [
+        "Java",
+        "JS",
+        "java"
+      ],
+      "experience_months": 0,
+      "available_from": "미정",
+      "work_modes": [
+        "hybrid"
+      ],
+      "excluded_org_ids": [],
+      "prior_position_ids": [],
+      "evidence": [
+        {
+          "id": "personal-api",
+          "skills": [
+            "Java",
+            "JS"
+          ],
+          "description": "개인 프로젝트에서 API와 통합 테스트를 작성했습니다."
+        }
+      ],
+      "self_confirmed": true,
+      "collection_consent": true,
+      "internal_match_consent": true
+    },
+    {
+      "source_ref": "synth:repeated",
+      "intent": "active",
+      "role": "backend",
+      "skills": [
+        "Java",
+        "JS",
+        "java"
+      ],
+      "experience_months": 0,
+      "available_from": "미정",
+      "work_modes": [
+        "hybrid"
+      ],
+      "excluded_org_ids": [],
+      "prior_position_ids": [],
+      "evidence": [
+        {
+          "id": "personal-api",
+          "skills": [
+            "Java",
+            "JS"
+          ],
+          "description": "개인 프로젝트에서 API와 통합 테스트를 작성했습니다."
+        }
+      ],
+      "self_confirmed": true,
+      "collection_consent": true,
+      "internal_match_consent": false
+    },
+    {
+      "source_ref": "synth:processed",
+      "intent": "active",
+      "role": "backend",
+      "skills": [
+        "Java",
+        "JS",
+        "java"
+      ],
+      "experience_months": 0,
+      "available_from": "미정",
+      "work_modes": [
+        "hybrid"
+      ],
+      "excluded_org_ids": [],
+      "prior_position_ids": [],
+      "evidence": [
+        {
+          "id": "personal-api",
+          "skills": [
+            "Java",
+            "JS"
+          ],
+          "description": "개인 프로젝트에서 API와 통합 테스트를 작성했습니다."
+        }
+      ],
+      "self_confirmed": true,
+      "collection_consent": true,
+      "internal_match_consent": true
+    },
+    {
+      "source_ref": "synth:missing",
+      "intent": "undecided",
+      "role": null,
+      "skills": [
+        "Java",
+        "JS",
+        "java"
+      ],
+      "experience_months": null,
+      "available_from": "미정",
+      "work_modes": [
+        "hybrid"
+      ],
+      "excluded_org_ids": [],
+      "prior_position_ids": [],
+      "evidence": [
+        {
+          "id": "personal-api",
+          "skills": [
+            "Java",
+            "JS"
+          ],
+          "description": "개인 프로젝트에서 API와 통합 테스트를 작성했습니다."
+        }
+      ],
+      "self_confirmed": false,
+      "collection_consent": true,
+      "internal_match_consent": null
+    }
+  ]
+}

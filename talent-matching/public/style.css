@@ -74,6 +74,11 @@ fieldset { border: 1px solid var(--line); padding: .8rem; border-radius: 6px; mi
 label { cursor: pointer; }
 [hidden] { display: none !important; }
 .feedback:empty { display: none; }
+.candidate-editable { border: 0; padding: 0; }
+.candidate-editable legend { font-weight: 680; padding: 0 .25rem; }
+.candidate-editable > legend { margin-bottom: .75rem; font-size: 1.15rem; }
+.candidate-editable textarea { min-height: 5rem; font: inherit; font-weight: 400; }
+.candidate-editable button:disabled { cursor: not-allowed; }
 
 .dashboard-content { gap: 1rem; }
 .system-strip { background: var(--forest); border: 1px solid #30473a; color: #f5f9ed; border-radius: 12px; padding: .82rem 1.05rem; }
