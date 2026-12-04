@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { isConfirmed } from './records.js';
+import { CRITERIA_VERSION } from '../features/match-feedback/events.js';
 
 export function decision(state, purpose, scope, version) {
   const item = state.decisions[purpose + ':' + scope];
@@ -31,6 +32,7 @@ export function reconcilePairs(state) {
       state.pairs[id] = {
         id, candidate_id: profile.id, position_id: position.id,
         candidate_version: profile.version, position_version: position.version,
+        criteria_version: CRITERIA_VERSION,
         candidate_interest: 'pending', company_interest: 'pending', requests: {},
         summary_review: null, connection_review: null, clarification: null,
         delivery_id: null, outcome: null,

@@ -5,6 +5,8 @@ import { ApiError, allow, authorized, exists, requireThat, validate } from './er
 import { emptyPosition, now, seed } from './fixtures.js';
 import { decision, handoff, reconcilePairs } from './matching.js';
 import { allowedActions, factsFor, owns, pairVersion, projectMatch, visible } from './policy.js';
+import { matchContext, recordFeedback } from '../features/match-feedback/events.js';
+import { feedbackSummary } from '../features/match-feedback/summary.js';
 import {
   confirmationIssues, identifier, isConfirmed, isObject, requireVersion, validateFields, writableFields,
 } from './records.js';
@@ -172,7 +174,7 @@ function requireAction(state, pair, facts, actor, action) {
   allow(allowedActions(state, pair, facts, actor).includes(action), '현재 상태에서 이 작업을 진행할 수 없습니다.');
 }
 
-function interest(state, actor, args, pair, facts) {
+function interest(state, actor, args, pair, facts, _fault, time) {
   authorized(['candidate', 'company'].includes(actor.role));
   requireAction(state, pair, facts, actor, 'express_interest');
   validate(['interested', 'declined'].includes(args.interest), '관심 상태를 선택해주세요.');
@@ -182,6 +184,9 @@ function interest(state, actor, args, pair, facts) {
     // An earlier opt-in must not authorize a new connection after interest changes.
     delete state.decisions['identity_share:' + pair.id];
     pair[field] = args.interest;
+    recordFeedback(state, pair, {
+      type: args.interest, reported_by: actor.role, occurred_at: new Date(time).toISOString(),
+    }, actor, time);
   }
   return { match_id: pair.id, interest: args.interest };
 }
@@ -265,15 +270,23 @@ const reads = {
     const { pair, facts } = pairRecord(state, actor, args);
     return projectMatch(state, pair, facts, actor);
   },
+  'match.feedbackSummary': (state, actor, args, time) => {
+    authorized(actor.role === 'operator');
+    return feedbackSummary(state, args, time);
+  },
   'protection.status': (state, actor) => {
     authorized(actor.role === 'operator');
     return { paused: state.paused, requests: Object.values(state.protection_requests) };
   },
 };
 
-const matchMutation = run => (state, actor, args, fault) => {
+const matchMutation = run => (state, actor, args, fault, time) => {
   const { pair, facts } = pairRecord(state, actor, args, { mutation: true });
-  return run(state, actor, args, pair, facts, fault);
+  return run(state, actor, args, pair, facts, fault, time);
+};
+
+const outcomeFeedback = {
+  interview_scheduled: 'interview_scheduled', interview_held: 'interview_held', hired: 'started_work', closed: 'closed',
 };
 
 const writes = {
@@ -293,13 +306,23 @@ const writes = {
   'match.requestShare': matchMutation(requestShare),
   'match.review': matchMutation(review),
   'match.connect': matchMutation(connect),
-  'match.recordOutcome': matchMutation((state, actor, args, pair, facts) => {
+  'match.recordOutcome': matchMutation((state, actor, args, pair, facts, _fault, time) => {
     authorized(actor.role === 'operator');
     requireAction(state, pair, facts, actor, 'record_outcome');
-    validate(['interview_scheduled', 'interview_held', 'hired', 'closed'].includes(args.outcome), '결과를 선택해주세요.');
+    validate(typeof args.outcome === 'string' && Object.hasOwn(outcomeFeedback, args.outcome), '결과를 선택해주세요.');
+    if (pair.outcome !== args.outcome) recordFeedback(state, pair, {
+      type: outcomeFeedback[args.outcome], reported_by: 'operator', occurred_at: new Date(time).toISOString(),
+    }, actor, time);
     pair.outcome = args.outcome;
     return { match_id: pair.id, outcome: pair.outcome };
   }),
+  'match.recordFeedback': (state, actor, args, _fault, time) => {
+    authorized(actor.role === 'operator');
+    const { pair } = pairRecord(state, actor, args, { mutation: true });
+    requireThat(args.criteria_version === matchContext(pair).criteria_version,
+      'STALE_VERSION', 409, '추천 기준 버전을 다시 불러와주세요.');
+    return recordFeedback(state, pair, args, actor, time);
+  },
   'protection.withdraw': withdraw,
   'protection.stop': stop,
   'batch.run': (state, actor, args, _fault, time) => {
@@ -393,9 +416,13 @@ export function createService({ initial = seed(), persist = () => {}, mock = fal
       }
       if (operation === 'batch.status') {
         authorized(actor.role === 'operator');
-        return batchOverview(state, { intervals, enabled: automatic, time: clock(), error: scheduledError });
+        const time = clock();
+        return {
+          ...batchOverview(state, { intervals, enabled: automatic, time, error: scheduledError }),
+          feedback: feedbackSummary(state, {}, time),
+        };
       }
-      if (Object.hasOwn(reads, operation)) return reads[operation](state, actor, args);
+      if (Object.hasOwn(reads, operation)) return reads[operation](state, actor, args, clock());
       exists(Object.hasOwn(writes, operation));
       validate(typeof args.operation_id === 'string' && /^[a-zA-Z0-9-]{8,80}$/.test(args.operation_id), 'operation_id가 필요합니다.');
       const key = actor.id + ':' + args.operation_id;

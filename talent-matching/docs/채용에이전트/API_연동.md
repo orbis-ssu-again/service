@@ -36,6 +36,8 @@ HTTP 응답은 `{ "data": ... }` 또는 `{ "error": { "code": "...", "message": 
 | `consent.record` · 매칭별 공개 | 위 공개 목적, `decision`, `notice_version`, 구직자가 고른 `fields`. 기업·포지션·미리보기는 `disclosure_requests`에 표시 | 해당 구직자 |
 | `match.review` | `action: 'approve_summary', 'approve_connection', 'request_clarification'`. 보완 요청은 `assignee: 'candidate'`와 `check_key` 추가 | 운영자 |
 | `match.connect`, `match.recordOutcome` | 연결은 현재 승인과 동의를 다시 검사한 뒤 `status: 'simulated'` 반환. 결과는 `outcome: 'interview_scheduled', 'interview_held', 'hired', 'closed'` | 운영자 |
+| `match.recordFeedback` | 매칭 및 양측 버전, `criteria_version`, `type`, `reported_by`, `reason`, UTC `occurred_at`. 성공 응답에 `event`와 `duplicate` 포함. 이전 버전의 결과도 운영자용 매칭 조회의 `feedback_timeline`에 남음 | 운영자 |
+| `match.feedbackSummary` | `role`, `observation_days`(7·14·30), `dataset`(`live`·`example`)으로 기준 버전별 집계. 기본값은 백엔드, 14일, 데모 기록. `batch.status.feedback`에도 기본 집계 포함 | 운영자 |
 | `protection.withdraw` | `purpose`와 대상. 후보자·기업의 기준본 범위는 위 동의 목적과 동일하고 매칭 공개 범위에는 `match_id` 사용. 철회에는 이전 버전 때문에 차단되지 않도록 버전을 강제하지 않음 | 해당 정보 당사자 |
 | `protection.request`, `protection.status`, `protection.resolve`, `protection.stop` | 정정·삭제 요청 `action: 'correction' 또는 'deletion'`과 기업의 경우 `position_id`. 운영자는 목록 확인, `request_id`로 모의 처리 확정, `paused`로 신규 공개·연결 중지·재개 | 요청은 구직자·기업, 나머지는 운영자 |
 

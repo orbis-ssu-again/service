@@ -1,5 +1,6 @@
 import { SCHEMA_VERSION, SHARE_FIELDS, TAXONOMY_VERSION } from '../../public/contract.js';
 import { currentPair, decision, evaluate } from './matching.js';
+import { feedbackTimeline, matchContext } from '../features/match-feedback/events.js';
 
 export const pairVersion = pair => pair.candidate_version + ':' + pair.position_version;
 export const nameConsent = (state, position) => decision(state, 'company_name', position.id, position.version);
@@ -109,6 +110,8 @@ export function projectMatch(state, pair, facts, actor) {
   if (actor.role === 'operator') {
     return {
       ...shared, ...matching, current: facts.current,
+      criteria_version: matchContext(pair).criteria_version,
+      feedback_timeline: feedbackTimeline(state, pair),
       candidate: { id: profile.id, version: profile.version },
       position: { id: position.id, version: position.version, company_name: facts.name, title: position.fields.title },
       clarification: pair.clarification,

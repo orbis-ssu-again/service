@@ -40,6 +40,7 @@ npm test
 
 - [API 계약과 시연 순서](docs/채용에이전트/API_연동.md)
 - [사업·제품 기획안](docs/채용에이전트/ORBIS_사업·제품_기획안.md)
+- [응답 기록과 기준별 성과 비교 시연](src/features/match-feedback/README.md)
 
 ## 공통 로직의 위치
 

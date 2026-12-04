@@ -1,0 +1,34 @@
+.feedback-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: .85rem;
+}
+.feedback-result {
+  align-content: start;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #f4f7ee;
+  padding: .9rem;
+}
+.feedback-rate strong {
+  display: block;
+  margin-top: .25rem;
+  color: var(--ink);
+  font: 720 clamp(1.5rem, 3vw, 2.2rem)/1.1 var(--display);
+  font-variant-numeric: tabular-nums;
+}
+.feedback-counts {
+  grid-template-columns: 1fr auto;
+  border-top: 1px solid var(--line);
+  padding-top: .65rem;
+  font-size: .86rem;
+  font-variant-numeric: tabular-nums;
+}
+.feedback-counts dd { text-align: right; font-weight: 650; }
+.feedback-filters { align-items: end; }
+.feedback-filters label, .feedback-editor label { font-size: .86rem; }
+.feedback-editor { gap: .65rem; }
+.feedback-editor[open] summary { margin-bottom: .7rem; }
+.feedback-editor summary { color: var(--accent); font-weight: 650; }
+.feedback-editor button { justify-self: start; }
+.feedback-timeline .meta { overflow-wrap: anywhere; }

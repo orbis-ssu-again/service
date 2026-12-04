@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { allow, validate } from './errors.js';
 import { currentPair, evaluate } from './matching.js';
 import { nameConsent } from './policy.js';
+import { matchContext } from '../features/match-feedback/events.js';
 
 export const BATCH_NAMES = ['collection', 'outreach'];
 export const DEFAULT_INTERVALS = { collection: 60 * 60_000, outreach: 15 * 60_000 };
@@ -91,7 +92,13 @@ function report(state, automation, at) {
       const messages = prepareMessages(candidate, position, role, {
         pair: key, title: job.fields.title, sent_at: at,
       });
-      automation.deliveries[key] = { sent_at: at, messages };
+      automation.deliveries[key] = {
+        sent_at: at, messages,
+        ...(pair && { feedback_context: {
+          ...matchContext(pair), candidate_id: candidate.id, position_id: position.id,
+          role: job.fields.role.value, sent_at: at, delivered_at: { candidate: at, company: at },
+        } }),
+      };
       stats.simulated += messages.length;
     }
   }

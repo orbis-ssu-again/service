@@ -1,4 +1,5 @@
 import { action, alertFor, el, heading, notice } from '../ui.js';
+import { feedbackResults } from './match-feedback.js';
 
 const names = { collection: '기업·구직자 수집', outreach: '매칭·연락' };
 const timestamp = new Intl.DateTimeFormat('ko-KR', {
@@ -100,6 +101,7 @@ function render(data, control) {
           pipelineStage('collection', data, control('수집 지금 실행', 'batch.run', { kind: 'collection' })),
           pipelineStage('outreach', data, control('매칭·연락 지금 실행', 'batch.run', { kind: 'outreach' })))),
       matchResults(lastOutreach)),
+    data.feedback ? feedbackResults(data.feedback, { entryLink: true }) : null,
     el('div', { class: 'activity-grid' },
       historyPanel(data.history),
       feed('최근 제안 메시지', data.messages.map(item => el('li', {},

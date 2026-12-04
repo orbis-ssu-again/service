@@ -1,6 +1,6 @@
-// 팀원 3의 진입점. 서버의 역할별 데이터와 allowed_actions를 화면에 연결한다.
 import { LABELS } from '../contract.js';
 import { actions, el, heading, jsonDetail, notice, panel, pill, row } from '../ui.js';
+import { feedbackComparison, matchFeedback } from './match-feedback.js';
 
 function reviewPanel(api, control, protection) {
   const followUp = { summary_share: '요약 철회', identity_share: '신원 철회', correction: '정정 요청', deletion: '삭제 요청' };
@@ -108,13 +108,14 @@ function matchCard(item, api, control) {
       item.clarification ? notice('보완 요청 · ' + (LABELS[item.clarification.check_key] ?? item.clarification.check_key)) : null,
     ),
     ...matchActions(item, api, control),
+    api.actor.role === 'operator' ? matchFeedback(item, api, control) : null,
     jsonDetail('API 응답', item),
   );
 }
 
 export async function mount(root, { api }) {
   const descriptions = {
-    operator: '버전과 추천 근거를 확인하고, 참여자 동의 범위 안에서 모의 연결을 검토합니다.',
+    operator: '매칭 근거와 응답을 검토하고, 같은 조건에서 추천 기준별 성과를 비교합니다.',
     candidate: '제안받은 기회와 추천 근거를 보고 관심과 공개 범위를 선택합니다.',
     company: '승인된 범위의 후보 요약을 보고 면접 관심을 기록합니다.',
   };
@@ -122,12 +123,18 @@ export async function mount(root, { api }) {
   const feedback = el('div');
   const content = el('div', { class: 'stack' });
   root.append(feedback, content);
+  let query = {};
   const refresh = async () => {
-    const matches = await api.read('match.list', { view_as: api.actor.role });
-    const protection = api.actor.role === 'operator' ? await api.read('protection.status') : null;
+    const operator = api.actor.role === 'operator';
+    const [matches, protection, report] = await Promise.all([
+      api.read('match.list', { view_as: api.actor.role }),
+      operator ? api.read('protection.status') : null,
+      operator ? api.read('match.feedbackSummary', query) : null,
+    ]);
     const cards = matches.map(item => matchCard(item, api, control));
     content.replaceChildren(
       ...(protection ? [reviewPanel(api, control, protection)] : []),
+      ...(report ? [feedbackComparison(report, next => { query = next; }, control)] : []),
       cards.length ? el('div', { class: 'match-grid' }, cards)
         : panel(el('h2', {}, '공개된 매칭이 없습니다'), el('p', {}, '동의와 운영 검토가 완료되면 해당 매칭이 이곳에 표시됩니다.')),
     );
