@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { request as httpRequest } from 'node:http';
+import { createServer as httpServer, request as httpRequest } from 'node:http';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,22 +9,24 @@ import { confirmed, NOTICE_VERSION } from '../public/contract.js';
 import { accessHash } from '../src/core/pilot.js';
 import { resendMailer } from '../src/core/outbox.js';
 import { createServer } from '../src/server.js';
+import { createVercelHandler } from '../api/runtime.js';
 
 const origin = new URL('https://pilot.example.test');
 const code = () => randomBytes(32).toString('hex');
 
-async function launch({ filename, operatorKey, mailer, automatic = false }) {
-  const server = createServer({ filename, automatic, pilot: { origin, operatorKey, mailer } });
+async function launch({ filename, operatorKey, mailer, automatic = false, handler }) {
+  const server = handler ? httpServer(handler) : createServer({ filename, automatic, pilot: { origin, operatorKey, mailer } });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
   });
   const address = 'http://127.0.0.1:' + server.address().port;
-  async function call(operation, args = {}, cookie, path = 'api', source = origin.origin) {
+  async function call(operation, args = {}, cookie, path = 'api', source = origin.origin, authorization) {
     return new Promise((resolve, reject) => {
       const request = httpRequest(address + '/' + path + '/' + operation, {
         method: 'POST', headers: {
-          'Content-Type': 'application/json', Host: origin.host, Origin: source, ...(cookie && { Cookie: cookie }),
+          'Content-Type': 'application/json', Host: origin.host, ...(source && { Origin: source }),
+          ...(cookie && { Cookie: cookie }), ...(authorization && { Authorization: authorization }),
         },
       }, response => {
         let body = '';
@@ -49,7 +51,7 @@ async function launch({ filename, operatorKey, mailer, automatic = false }) {
     assert.equal(result.data.token, undefined);
     const cookie = result.cookie.split(';')[0];
     return {
-      actor: result.data.actor,
+      actor: result.data.actor, cookie,
       read: async (operation, args) => (await call(operation, args, cookie)).data,
       write: async (operation, args = {}) => (await call(operation, { ...args, operation_id: randomUUID() }, cookie)).data,
     };
@@ -225,4 +227,63 @@ test('발송 연동은 고정 주소와 중복 방지 키를 사용하고 일시
   assert.equal(bodies[0].url, 'https://api.resend.com/emails');
   assert.equal(bodies[0].key, 'orbis/message-1');
   assert.match(bodies[0].data.text, /https:\/\/pilot\.example\.test\/matches/);
+});
+
+test('Vercel 참가자 로그인에서 Supabase 예약 매칭과 동의 기반 이메일까지 연결된다', async t => {
+  const env = {
+    ORBIS_PILOT_ORIGIN: origin.origin,
+    ORBIS_OPERATOR_KEY: code(),
+    ORBIS_SCHEDULER_SECRET: code(),
+    SUPABASE_URL: 'https://project.supabase.co',
+    SUPABASE_SECRET_KEY: 'sb_secret_test',
+    ORBIS_RESEND_API_KEY: 're_synthetic', ORBIS_MAIL_FROM: 'notices@example.invalid',
+  };
+  let state = null;
+  let generation = 0;
+  let conflicts = 0;
+  let concurrentWrite = false;
+  const sent = [];
+  const provider = async (url, { headers, body }) => {
+    const args = JSON.parse(body);
+    if (url === 'https://api.resend.com/emails') {
+      assert.equal(headers.Authorization, 'Bearer re_synthetic');
+      sent.push({ key: headers['Idempotency-Key'], data: args });
+      return Response.json({ id: 'email-synthetic' });
+    }
+    assert.equal(headers.apikey, env.SUPABASE_SECRET_KEY);
+    assert.equal(headers.Authorization, undefined);
+    if (url.endsWith('/rpc/orbis_read_state')) return Response.json({ state, generation: String(generation) });
+    assert.ok(url.endsWith('/rpc/orbis_commit_state'));
+    if (concurrentWrite) { concurrentWrite = false; generation += 1; }
+    if (args.expected_generation !== String(generation)) { conflicts += 1; return Response.json(false); }
+    state = args.snapshot;
+    generation += 1;
+    return Response.json(true);
+  };
+
+  let web = await launch({ handler: createVercelHandler(env, provider) });
+  t.after(() => web.close());
+  await assert.rejects(web.call('auth.me'), { status: 401 });
+  await assert.rejects(web.call('batch-tick', {}, undefined, 'api', null), { status: 401 });
+  const ops = await web.signIn(env.ORBIS_OPERATOR_KEY);
+  concurrentWrite = true;
+  const people = await Promise.all([invite(ops, 'candidate', 1), invite(ops, 'company', 2)]);
+  assert.ok(conflicts > 0);
+  const [candidate, company] = await Promise.all(people.map(person => web.signIn(person.token)));
+  await register(candidate, company);
+  await candidate.write('pilot.preferencesSet', { opted_in: true });
+  await assert.rejects(company.write('subscription.apply', {}), { status: 404 });
+  await web.call('runtime?orbis_route=tick', {}, undefined, 'api', null, 'Bearer ' + env.ORBIS_SCHEDULER_SECRET);
+  assert.equal((await company.read('match.list')).length, 1);
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].data.to, ['participant-1@example.invalid']);
+  assert.match(sent[0].key, /^orbis\//);
+
+  await web.close();
+  web = await launch({ handler: createVercelHandler(env, provider) });
+  assert.equal((await web.call('runtime?orbis_route=auth.me', {}, candidate.cookie)).data.actor.role, 'candidate');
+  assert.equal((await web.call('match.list', {}, company.cookie)).data.length, 1);
+  await web.call('batch-tick', {}, undefined, 'api', null, 'Bearer ' + env.ORBIS_SCHEDULER_SECRET);
+  assert.equal(sent.length, 1);
+  assert.doesNotMatch(JSON.stringify(state), new RegExp(env.ORBIS_OPERATOR_KEY));
 });

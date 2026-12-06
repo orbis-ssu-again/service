@@ -43,6 +43,7 @@ export const submitSubscription = (args, operationId) =>
 export async function pilotMode() {
   const response = await fetch('/health');
   const status = await response.json();
+  if (!response.ok) throw new OrbisApiError(status.error, response.status);
   return status.mode === 'pilot';
 }
 
@@ -55,6 +56,7 @@ export async function pilotSession() {
   const session = await read('auth.me');
   return {
     actor: session.actor, mode: 'api', pilot: true, noticeVersion: session.notice_version, read,
+    subscriptionsEnabled: session.subscriptions_enabled !== false,
     write(operation, args = {}, operationId = crypto.randomUUID()) {
       return read(operation, { ...args, operation_id: operationId });
     },

@@ -81,7 +81,8 @@ async function loadPilot() {
     const api = await pilotSession();
     const role = api.actor.role;
     const links = role === 'operator' ? [['/', '자동화 대시보드'], ['/matches', '매칭·운영'], ['/pilot', '참가자 관리']]
-      : role === 'company' ? [['/company', '채용 공고'], ['/matches', '받은 제안'], ['/subscribe', '기업 구독 상담'], ['/pilot', '알림 설정']]
+      : role === 'company' ? [['/company', '채용 공고'], ['/matches', '받은 제안'],
+        ...(api.subscriptionsEnabled ? [['/subscribe', '기업 구독 상담']] : []), ['/pilot', '알림 설정']]
         : [['/candidate', '구직 프로필'], ['/matches', '받은 제안'], ['/pilot', '알림 설정']];
     nav.replaceChildren(...links.map(([href, text]) => el('a', { href, 'aria-current': href === location.pathname ? 'page' : null }, text)));
     const footer = document.querySelector('.environment');
@@ -98,7 +99,9 @@ async function loadPilot() {
     connection.textContent = '초대형 파일럿';
     if (location.pathname === '/pilot') await mountPilot(slot, { api });
     else if (role === 'operator' && location.pathname === '/') await mountDashboard(slot, { api });
-    else if (role === 'company' && location.pathname === '/subscribe') await mountSubscription(slot, { api });
+    else if (role === 'company' && api.subscriptionsEnabled && location.pathname === '/subscribe') {
+      await mountSubscription(slot, { api });
+    }
     else if (location.pathname === '/matches' || (role === 'candidate' && location.pathname === '/candidate')
       || (role === 'company' && location.pathname === '/company')) {
       await routes[location.pathname](slot, { api });

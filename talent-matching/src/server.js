@@ -1,5 +1,5 @@
 import { createServer as httpServer } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -109,10 +109,13 @@ async function input(request) {
   }
 }
 
-export function createServer({ filename = null, automatic = false, intervals = DEFAULT_INTERVALS, pilot = null,
-  transact = null, workerOnly = false } = {}) {
+function createApp({ filename = null, automatic = false, intervals = DEFAULT_INTERVALS, pilot = null,
+  transact = null, workerOnly = false, schedulerSecret = null } = {}) {
   if (workerOnly && (!pilot || !transact)) throw new Error('예약 작업 서비스에는 클라우드 파일럿 저장소가 필요합니다.');
   if (pilot && !workerOnly && !accessCode(pilot.operatorKey)) throw new Error('운영자 접속 코드는 64자리 소문자 16진수여야 합니다.');
+  if (schedulerSecret !== null && (!pilot || !transact || !accessCode(schedulerSecret))) {
+    throw new Error('예약 실행 키는 64자리 소문자 16진수여야 합니다.');
+  }
   const services = transact ? {} : { api: dataFile(filename, { automatic, intervals }, pilot),
     ...(pilot ? {} : { mock: createService({ mock: true, intervals }) }) };
   const withPilot = task => transact
@@ -141,6 +144,7 @@ export function createServer({ filename = null, automatic = false, intervals = D
     const cookie = (request.headers.cookie ?? '').split(';').map(value => value.trim()).find(value => value.startsWith(cookieName + '='));
     const token = cookie?.slice(cookieName.length + 1);
     if (operation === 'auth.signIn') {
+      requireThat(accessCode(args.code), 'UNAUTHENTICATED', 401, '유효한 접속 코드를 입력해주세요.');
       const authenticated = await withPilot(service => service.signInPilot(args.code, token));
       requireThat(authenticated, 'UNAUTHENTICATED', 401, '유효한 접속 코드를 입력해주세요.');
       setPilotCookie(response, authenticated.token, lifetime / 1000);
@@ -148,14 +152,18 @@ export function createServer({ filename = null, automatic = false, intervals = D
         taxonomy_version: TAXONOMY_VERSION, notice_version: NOTICE_VERSION };
     }
     if (operation === 'auth.signOut') {
-      await withPilot(service => service.signOutPilot(token));
+      if (token) await withPilot(service => service.signOutPilot(token));
       setPilotCookie(response, '', 0);
       return { signed_out: true };
     }
+    requireThat(token, 'UNAUTHENTICATED', 401, '파일럿 접속 코드를 입력해주세요.');
     return withPilot(service => {
       const actor = service.pilotActor(token);
       requireThat(actor, 'UNAUTHENTICATED', 401, '파일럿 접속 코드를 다시 입력해주세요.');
-      if (operation === 'auth.me') return { actor, notice_version: NOTICE_VERSION };
+      if (operation === 'auth.me') return { actor, notice_version: NOTICE_VERSION,
+        subscriptions_enabled: pilot.subscriptionsEnabled !== false };
+      requireThat(operation !== 'subscription.apply' || pilot.subscriptionsEnabled !== false,
+        'NOT_FOUND', 404, '사용할 수 없는 파일럿 기능입니다.');
       return service.run(operation, actor, args);
     });
   }
@@ -171,7 +179,6 @@ export function createServer({ filename = null, automatic = false, intervals = D
   }
 
   async function scheduledRequest(request, response) {
-    // This service is exposed only through Cloud Run invoker IAM.
     if (request.method === 'GET' && request.url === '/health') return send(response, 200, { ok: true, mode: 'worker' });
     requireThat(request.method === 'POST' && request.url === '/tick', 'NOT_FOUND', 404, '경로를 찾을 수 없습니다.');
     const batch = await withPilot(service => service.tick());
@@ -181,12 +188,19 @@ export function createServer({ filename = null, automatic = false, intervals = D
     }
     return send(response, 200, { ok: true });
   }
-  const server = httpServer(async (request, response) => {
+  const schedulerAuth = schedulerSecret === null ? null : Buffer.from('Bearer ' + schedulerSecret);
+  const handle = async (request, response) => {
     try {
       if (workerOnly) return await scheduledRequest(request, response);
       const host = request.headers.host;
       requireThat(pilot ? host === pilot.origin.host : /^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host ?? ''),
         'FORBIDDEN', 403, '설정된 ORBIS 주소로 접속해주세요.');
+      if (schedulerAuth && request.url === '/tick') {
+        const authorization = Buffer.from(request.headers.authorization ?? '');
+        requireThat(authorization.length === schedulerAuth.length && timingSafeEqual(authorization, schedulerAuth),
+          'UNAUTHENTICATED', 401, '예약 실행 인증이 필요합니다.');
+        return await scheduledRequest(request, response);
+      }
       const origin = request.headers.origin;
       const siteOrigin = pilot?.origin.origin ?? 'http://' + host;
       requireThat(origin ? origin === siteOrigin : !pilot || request.method !== 'POST',
@@ -242,22 +256,32 @@ export function createServer({ filename = null, automatic = false, intervals = D
       console.error(error);
       return send(response, 500, { error: { code: 'INTERNAL_ERROR', message: '처리하지 못했습니다. 상태를 다시 확인해주세요.' } });
     }
-  });
-  if (automatic && !transact) {
-    let timer;
-    let sending = false;
-    async function poll() {
-      services.api.tick();
-      if (!pilot?.mailer || sending) return;
-      sending = true;
-      try {
-        await sendOneNotice();
-      } catch (error) {
-        console.error('ORBIS notification', error.code ?? error.name);
-      } finally {
-        sending = false;
-      }
+  };
+  let sending = false;
+  async function poll() {
+    services.api.tick();
+    if (!pilot?.mailer || sending) return;
+    sending = true;
+    try {
+      await sendOneNotice();
+    } catch (error) {
+      console.error('ORBIS notification', error.code ?? error.name);
+    } finally {
+      sending = false;
     }
+  }
+  return { handle, poll: automatic && !transact ? poll : null, intervals };
+}
+
+export function createRequestHandler(options) {
+  return createApp(options).handle;
+}
+
+export function createServer(options) {
+  const { handle, poll, intervals } = createApp(options);
+  const server = httpServer(handle);
+  if (poll) {
+    let timer;
     server.on('listening', () => {
       void poll();
       timer = setInterval(poll, Math.min(1000, intervals.collection, intervals.outreach));

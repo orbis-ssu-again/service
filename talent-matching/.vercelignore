@@ -1,0 +1,11 @@
+.data/
+.env
+.env.*
+.git/
+.vercel/
+docs/
+supabase/
+scripts/
+test/
+Dockerfile
+.gcloudignore

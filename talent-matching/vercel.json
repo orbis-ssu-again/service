@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "public",
+  "regions": ["icn1"],
+  "functions": { "api/runtime.js": { "maxDuration": 60 } },
+  "rewrites": [
+    { "source": "/health", "destination": "/api/runtime?orbis_route=health" },
+    { "source": "/api/batch-tick", "destination": "/api/runtime?orbis_route=tick" },
+    { "source": "/api/:operation([A-Za-z]+\\.[A-Za-z]+)", "destination": "/api/runtime?orbis_route=:operation" },
+    { "source": "/:page(candidate|company|matches|pilot|subscribe)", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Content-Security-Policy", "value": "default-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" }
+      ]
+    }
+  ]
+}
