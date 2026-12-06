@@ -2,8 +2,12 @@
 node_modules/
 .DS_Store
 .vercel/
+.wrangler/
+.dev.vars
+.dev.vars.*
 .env
 .env.*
 !.env.vercel.example
+!.env.cloudflare.example
 supabase/.temp/
 supabase/.branches/

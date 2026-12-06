@@ -13,7 +13,7 @@ import { resendMailer } from './core/outbox.js';
 import { cloudStorage } from './core/cloud-store.js';
 import { SCHEMA_VERSION, TAXONOMY_VERSION, NOTICE_VERSION } from '../public/contract.js';
 
-const root = fileURLToPath(new URL('..', import.meta.url));
+const projectRoot = () => fileURLToPath(new URL('..', import.meta.url));
 const contentType = {
   html: 'text/html; charset=utf-8',
   css: 'text/css; charset=utf-8',
@@ -243,7 +243,7 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
       if (request.method === 'GET') {
         const asset = appPaths.has(pathname) ? '/index.html' : pathname;
         if (asset === '/startup-team.jpg' || /^\/(?:features\/)?[a-z0-9-]+\.(?:js|css|html)$/.test(asset)) {
-          const body = await readFile(join(root, 'public', asset));
+          const body = await readFile(join(projectRoot(), 'public', asset));
           return send(response, 200, body, contentType[asset.split('.').at(-1)]);
         }
       }
@@ -307,7 +307,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const workerOnly = process.env.ORBIS_CLOUD_ROLE === 'worker';
   const bucket = process.env.ORBIS_PILOT_BUCKET;
   if (bucket && process.env.ORBIS_MODE !== 'pilot') throw new Error('클라우드 저장소에는 파일럿 모드가 필요합니다.');
-  let filename = join(root, '.data', 'demo-' + port + '.json');
+  let filename = join(projectRoot(), '.data', 'demo-' + port + '.json');
   if (process.env.ORBIS_MODE === 'pilot') {
     const origin = new URL(process.env.ORBIS_PILOT_ORIGIN);
     const local = origin.protocol === 'http:' && origin.hostname === '127.0.0.1' && Number(origin.port) === port;
