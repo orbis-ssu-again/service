@@ -95,7 +95,7 @@ function render(data, control) {
       metric('수집 구직자', collection?.candidates, '명'),
       metric('수집 채용기업', collection?.companies, '곳'),
       metric(data.pilot ? '받은 제안 등록' : '누적 모의 발송', data.total_messages, '건'),
-      metric('기업 구독 신청', data.total_applications, '건')),
+      metric('구독 상담 신청', data.total_applications, '건')),
     el('div', { class: 'overview-grid' },
       el('section', { class: 'panel pipeline stack' }, el('h2', {}, '배치 흐름'),
         el('ol', { class: 'pipeline-steps' },
@@ -115,9 +115,9 @@ function render(data, control) {
             : (item.channel === 'linkedin' ? 'LinkedIn' : '이메일') + ' · 모의')),
         el('p', {}, item.message))), '기록된 제안 메시지가 없습니다.')),
     feed('최근 구독 신청', data.applications.map(item => el('li', {},
-      el('div', { class: 'row spread' }, el('strong', {}, item.company),
+      el('div', { class: 'row spread' }, el('strong', {}, item.name ?? item.company),
         el('time', { datetime: item.received_at }, time(item.received_at))),
-      el('p', {}, item.position),
+      el('p', {}, item.desired_role ?? item.position),
       item.email ? el('p', { class: 'meta' }, item.email) : null)), '접수된 신청이 없습니다.'),
   ];
 }

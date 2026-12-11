@@ -164,27 +164,29 @@ export function batchOverview(state, { intervals, enabled, time, error }) {
     messages: Object.values(automation.deliveries).reverse().flatMap(item => item.messages).slice(0, 12),
     total_messages: Object.values(automation.deliveries).reduce((count, item) => count + item.messages.length, 0),
     applications: Object.values(automation.applications).reverse()
-      .slice(0, 8).map(({ id, company, position, received_at, email }) =>
-        ({ id, company, position, received_at, ...(state.pilot && { email }) })),
+      .slice(0, 8).map(({ id, audience, name, desired_role, company, position, received_at, email }) =>
+        ({ id, ...(audience === 'candidate' ? { audience, name, desired_role } : { company, position }),
+          received_at, ...(state.pilot && { email }) })),
     total_applications: Object.keys(automation.applications).length,
   };
 }
 
-export function applyForSubscription(state, args, time) {
+export function applyForSubscription(state, args, time, audience = 'company') {
   const clean = (field, limit) => typeof args[field] === 'string' && args[field].trim().length <= limit
     ? args[field].trim() : '';
-  const company = clean('company', 100);
+  const applicantField = audience === 'candidate' ? 'name' : 'company';
+  const roleField = audience === 'candidate' ? 'desired_role' : 'position';
+  const applicant = clean(applicantField, audience === 'candidate' ? 80 : 100);
   const email = clean('email', 160).toLowerCase();
-  const position = clean('position', 160);
+  const role = clean(roleField, 160);
   const invalid = [];
-  if (!company) invalid.push('company');
+  if (!applicant) invalid.push(applicantField);
   if (!/^\S+@[^\s@]+\.[^\s@]+$/.test(email) || email.split('@').length !== 2) invalid.push('email');
-  if (!position) invalid.push('position');
+  if (!role) invalid.push(roleField);
   if (args.agreed !== true) invalid.push('agreed');
   validate(!invalid.length, '신청에 필요한 항목을 확인해주세요.', { fields: invalid });
   const application = {
-    id: randomUUID(), company, email, position, agreed: true,
-    ...(args.actor_id && { actor_id: args.actor_id }),
+    id: randomUUID(), audience, [applicantField]: applicant, email, [roleField]: role, agreed: true,
     received_at: new Date(time).toISOString(), status: 'received',
   };
   ensureAutomation(state).applications[application.id] = application;

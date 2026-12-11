@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer as httpServer, request as httpRequest } from 'node:http';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { confirmed, NOTICE_VERSION } from '../public/contract.js';
-import { accessHash } from '../src/core/pilot.js';
+import { ensureAutomation } from '../src/core/automation.js';
+import { accessHash, pilotSeed } from '../src/core/pilot.js';
 import { resendMailer } from '../src/core/outbox.js';
 import { createServer } from '../src/server.js';
 import { createVercelHandler } from '../api/runtime.js';
@@ -182,19 +183,28 @@ test('초대형 HTTP 파일럿에서 진입→수집→제안→동의→공개�
   assert.doesNotMatch(await readFile(filename, 'utf8'), /participant-1@example\.invalid/);
 });
 
-test('파일럿 방문자가 초대 코드 없이 구독 상담을 신청하고 운영자만 접수 내역을 확인한다', async t => {
+test('구직자가 코드 없이 구독 상담을 신청하고 운영자는 기존 기업 접수도 조회한다', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'orbis-subscription-test-'));
   const filename = join(dir, 'pilot.json');
   const operatorKey = code();
+  const existing = pilotSeed();
+  const legacy = {
+    id: randomUUID(), company: '기존 문의 기업', email: 'company@example.invalid',
+    position: '웹 개발자', received_at: '2026-12-10T00:00:00.000Z', status: 'received', agreed: true,
+  };
+  ensureAutomation(existing).applications[legacy.id] = legacy;
+  await writeFile(filename, JSON.stringify(existing));
   const app = await launch({ filename, operatorKey });
   t.after(async () => { await app.close(); await rm(dir, { recursive: true, force: true }); });
 
   const input = {
-    company: '테스트 기업', email: 'Subscription@example.invalid', position: '앱 개발자',
+    name: '테스트 구직자', email: 'Subscription@example.invalid', desired_role: '앱 개발자',
     agreed: true, operation_id: randomUUID(), actor_id: 'ops',
   };
   await assert.rejects(app.call('subscription.apply', input), { status: 401 });
   await assert.rejects(app.call('subscription.applyPublic', input, null, 'api', 'https://other.example.test'), { status: 403 });
+  await assert.rejects(app.call('subscription.applyPublic', { ...legacy, operation_id: randomUUID() }),
+    { code: 'VALIDATION_REQUIRED', status: 422, details: { fields: ['name', 'desired_role'] } });
   await assert.rejects(app.call('subscription.applyPublic', { ...input, agreed: false }), { code: 'VALIDATION_REQUIRED', status: 422 });
   const { data: receipt } = await app.call('subscription.applyPublic', input);
   assert.equal(receipt.status, 'received');
@@ -205,13 +215,21 @@ test('파일럿 방문자가 초대 코드 없이 구독 상담을 신청하고 
   await assert.rejects(app.call('batch.status'), { status: 401 });
   const operator = await app.signIn(operatorKey);
   const report = await operator.read('batch.status');
-  assert.equal(report.total_applications, 1);
-  assert.equal(report.applications[0].email, 'subscription@example.invalid');
+  assert.equal(report.total_applications, 2);
+  const [newApplication, oldApplication] = report.applications;
+  assert.equal(newApplication.name, input.name);
+  assert.equal(newApplication.desired_role, input.desired_role);
+  assert.equal(newApplication.email, 'subscription@example.invalid');
+  assert.equal(oldApplication.company, legacy.company);
+  assert.equal(oldApplication.position, legacy.position);
   const state = JSON.parse(await readFile(filename, 'utf8'));
   assert.equal(state.automation.applications[receipt.id].actor_id, undefined);
   const candidate = await invite(operator, 'candidate', 1);
   const participant = await app.signIn(candidate.token);
   await assert.rejects(participant.read('batch.status'), { status: 403 });
+  const company = await invite(operator, 'company', 2);
+  const employer = await app.signIn(company.token);
+  await assert.rejects(employer.write('subscription.apply', legacy), { status: 404 });
 });
 
 test('이메일은 동의한 계정에만 준비하고 철회 후 대기 중인 발송을 취소한다', async t => {

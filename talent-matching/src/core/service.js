@@ -352,12 +352,12 @@ const writes = {
     return { paused: args.paused };
   },
   'subscription.apply': (state, actor, args, _fault, time) => {
-    const company = state.pilot && actor.role === 'company';
-    authorized(actor.role === 'public' || company);
-    const application = company ? {
-      ...args, actor_id: actor.id, company: state.organizations[actor.org_id].name, email: state.contacts[actor.id].email,
-    } : { ...args, actor_id: undefined };
-    return applyForSubscription(state, application, time);
+    authorized(!state.pilot && actor.role === 'public');
+    return applyForSubscription(state, args, time);
+  },
+  'subscription.applyPublic': (state, actor, args, _fault, time) => {
+    authorized(actor.role === 'public');
+    return applyForSubscription(state, args, time, 'candidate');
   },
   'protection.request': (state, actor, args) => {
     authorized(actor.role === 'candidate' || actor.role === 'company');

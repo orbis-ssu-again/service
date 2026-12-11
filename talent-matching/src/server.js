@@ -144,7 +144,7 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
   async function pilotRequest(operation, args, request, response) {
     if (operation === 'subscription.applyPublic') {
       requireThat(pilot.subscriptionsEnabled !== false, 'NOT_FOUND', 404, '구독 상담 접수가 닫혀 있습니다.');
-      return withPilot(service => service.run('subscription.apply', subscriptionVisitor, args));
+      return withPilot(service => service.run(operation, subscriptionVisitor, args));
     }
     const cookie = (request.headers.cookie ?? '').split(';').map(value => value.trim()).find(value => value.startsWith(cookieName + '='));
     const token = cookie?.slice(cookieName.length + 1);
@@ -167,7 +167,7 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
       requireThat(actor, 'UNAUTHENTICATED', 401, '파일럿 접속 코드를 다시 입력해주세요.');
       if (operation === 'auth.me') return { actor, notice_version: NOTICE_VERSION,
         subscriptions_enabled: pilot.subscriptionsEnabled !== false };
-      requireThat(operation !== 'subscription.apply' || pilot.subscriptionsEnabled !== false,
+      requireThat(operation !== 'subscription.apply',
         'NOT_FOUND', 404, '사용할 수 없는 파일럿 기능입니다.');
       return service.run(operation, actor, args);
     });
@@ -224,7 +224,7 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
         const args = await input(request);
         if (pilot) return send(response, 200, { data: await pilotRequest(operation, args, request, response) });
         let data;
-        if (operation === 'subscription.apply') {
+        if (operation === 'subscription.apply' || operation === 'subscription.applyPublic') {
           data = service.run(operation, subscriptionVisitor, args);
         } else if (operation === 'demo.accounts') {
           data = service.accounts();
