@@ -12,6 +12,7 @@
     "demo": "node --test test/api.test.js",
     "intake:preview": "node src/features/position-intake/cli.js",
     "candidate:preview": "node src/features/candidate-intake/cli.js",
+    "collect:startup-jobs": "node scripts/collect-startup-jobs.mjs",
     "workers:check": "npx --yes wrangler@4.171.0 deploy --dry-run",
     "workers:deploy": "npx --yes wrangler@4.171.0 deploy --secrets-file .env.cloudflare.local"
   },

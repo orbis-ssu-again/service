@@ -6,6 +6,7 @@ import { mount as mountMatches } from './features/matches.js';
 
 import { mount as mountDashboard } from './features/dashboard.js';
 import { mount as mountSubscription } from './features/subscribe.js';
+import { mountBillingManagement } from './features/billing.js';
 import { mount as mountPilot } from './features/pilot.js';
 
 const workspace = document.querySelector('#workspace');
@@ -137,8 +138,12 @@ const status = await siteStatus().catch(error => {
 });
 if (status && location.pathname === '/subscribe') {
   const pilot = status.mode === 'pilot';
+  const params = new URLSearchParams(location.search);
   if (pilot) guestLinks(status.subscriptions_enabled);
-  if (status.subscriptions_enabled) {
+  if (pilot && (params.has('manage') || params.has('payment'))) {
+    mountBillingManagement(workspace, params);
+    connection.textContent = '구독 관리';
+  } else if (status.subscriptions_enabled) {
     mountSubscription(workspace, { pilot });
     connection.textContent = pilot ? '구직자 구독 상담' : '테스트 신청';
   } else {

@@ -40,6 +40,14 @@ export async function signIn(mode, accountId) {
 export const submitSubscription = (args, operationId) =>
   request('api', 'subscription.applyPublic', { ...args, operation_id: operationId });
 
+export const billingOperation = (operation, args) => request('api', 'billing.' + operation, args);
+
+export async function billingPlan() {
+  const response = await fetch('/api/billing.plan', { cache: 'no-store' });
+  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) return null;
+  return (await response.json()).data;
+}
+
 export async function siteStatus() {
   const response = await fetch('/health');
   const status = await response.json();

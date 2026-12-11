@@ -1,5 +1,6 @@
-import { submitSubscription } from '../api-client.js';
+import { billingPlan, submitSubscription } from '../api-client.js';
 import { alertFor, el } from '../ui.js';
+import { showCheckout } from './billing.js';
 
 function field(label, name, attrs) {
   return el('label', { class: 'form-field' }, el('span', {}, label),
@@ -9,11 +10,14 @@ function field(label, name, attrs) {
 function terms() {
   return el('dl', { class: 'plan-terms' },
     el('div', {}, el('dt', {}, '맞춤 추천'), el('dd', {}, '희망 직무와 경력에 맞는 스타트업 채용 기회')),
-    el('div', {}, el('dt', {}, '월 구독'), el('dd', {}, '추천 범위와 이용 요금은 상담에서 안내')),
+    el('div', {}, el('dt', {}, '월 구독'), el('dd', {}, '월 단위 갱신과 구독 관리')),
   );
 }
 
 export function mount(root, { pilot = false } = {}) {
+  const plan = pilot ? billingPlan().catch(() => null) : Promise.resolve(null);
+  const managementLink = el('a', { href: '/subscribe?manage=1', hidden: true }, '구독 상태 확인 및 해지');
+  void plan.then(value => { managementLink.hidden = !value; });
   const result = el('div', { class: 'feedback' });
   const button = el('button', { type: 'submit', class: 'primary apply-button' }, '구독 상담 신청');
   const form = el('form', { class: 'stack', 'aria-describedby': 'application-note' },
@@ -51,6 +55,7 @@ export function mount(root, { pilot = false } = {}) {
       );
       formArea.replaceChildren(completed);
       completed.focus();
+      if (pilot) void showCheckout(formArea, application, plan);
     } catch (error) {
       result.append(alertFor(error));
       button.textContent = '구독 상담 신청';
@@ -69,6 +74,6 @@ export function mount(root, { pilot = false } = {}) {
         el('h2', {}, '구직자 구독 신청'),
         el('p', {}, '희망 직무와 상담 안내를 받을 이메일을 알려주세요.')),
       formArea,
-      terms()),
+      terms(), managementLink),
   ));
 }

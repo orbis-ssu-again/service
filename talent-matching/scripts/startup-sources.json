@@ -1,0 +1,43 @@
+{
+  "companies": [
+    {
+      "id": "channel-corp",
+      "name": "채널코퍼레이션",
+      "classification": "startup",
+      "evidence_url": "https://www.catch.co.kr/comp/compsummary/l43131",
+      "provider": "lever",
+      "board": "zoyi"
+    },
+    {
+      "id": "twelve-labs",
+      "name": "트웰브랩스",
+      "classification": "startup",
+      "evidence_url": "https://www.jobkorea.co.kr/company/46133690",
+      "provider": "ashby",
+      "board": "twelve-labs"
+    },
+    {
+      "id": "cheiron",
+      "name": "Cheiron",
+      "classification": "startup",
+      "evidence_url": "https://app.dealroom.co/companies/phnyx_lab",
+      "provider": "ashby",
+      "board": "Cheiron"
+    },
+    {
+      "id": "hopae",
+      "name": "호패",
+      "classification": "startup",
+      "evidence_url": "https://view.asiae.co.kr/en/article/2024102914040808737",
+      "provider": "ashby",
+      "board": "hopae"
+    },
+    {
+      "id": "match-group",
+      "name": "Match Group",
+      "classification": "enterprise",
+      "provider": "lever",
+      "board": "matchgroup"
+    }
+  ]
+}

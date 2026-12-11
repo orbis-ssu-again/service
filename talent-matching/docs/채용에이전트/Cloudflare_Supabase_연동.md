@@ -42,3 +42,5 @@ flowchart LR
 - 발송 설정을 마친 경우 `node --env-file=.env.cloudflare.local scripts/resend-smoke.mjs`로 Resend 공식 테스트 주소 발송과 동일 메시지 ID 반환을 확인합니다. [Resend 테스트 이메일](https://resend.com/docs/dashboard/emails/send-test-emails)
 
 Workers Free는 하루 10만 요청과 호출당 10ms CPU 시간을 제공합니다. 소규모 초대형 시범 운영에서 배치 CPU 시간을 확인합니다. Supabase Free는 저활동 프로젝트를 일시중지할 수 있습니다. [Workers 사용량](https://developers.cloudflare.com/workers/platform/pricing/) · [Supabase 일시중지](https://supabase.com/docs/guides/platform/free-project-pausing)
+
+토스페이먼츠 결제 활성화와 국내 스타트업 공고 수집은 별도 가이드를 따릅니다. [월 구독과 공고 수집](월구독과_공고수집.md)
