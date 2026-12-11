@@ -37,14 +37,14 @@ export async function signIn(mode, accountId) {
   };
 }
 
-export const submitSubscription = (args, operationId) =>
-  request('api', 'subscription.apply', { ...args, operation_id: operationId });
+export const submitSubscription = (args, operationId, pilot) =>
+  request('api', pilot ? 'subscription.applyPublic' : 'subscription.apply', { ...args, operation_id: operationId });
 
-export async function pilotMode() {
+export async function siteStatus() {
   const response = await fetch('/health');
   const status = await response.json();
   if (!response.ok) throw new OrbisApiError(status.error, response.status);
-  return status.mode === 'pilot';
+  return status;
 }
 
 export async function pilotSignIn(code) {

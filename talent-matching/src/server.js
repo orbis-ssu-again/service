@@ -27,6 +27,7 @@ const securityHeaders = {
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
 };
 const appPaths = new Set(['/', '/subscribe', '/candidate', '/company', '/matches', '/pilot']);
+const subscriptionVisitor = { id: 'subscription-public', role: 'public' };
 
 function preparePilot(state, pilot) {
   const initial = state ?? pilotSeed();
@@ -141,6 +142,10 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
   }
 
   async function pilotRequest(operation, args, request, response) {
+    if (operation === 'subscription.applyPublic') {
+      requireThat(pilot.subscriptionsEnabled !== false, 'NOT_FOUND', 404, '구독 상담 접수가 닫혀 있습니다.');
+      return withPilot(service => service.run('subscription.apply', subscriptionVisitor, args));
+    }
     const cookie = (request.headers.cookie ?? '').split(';').map(value => value.trim()).find(value => value.startsWith(cookieName + '='));
     const token = cookie?.slice(cookieName.length + 1);
     if (operation === 'auth.signIn') {
@@ -207,7 +212,8 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
         'FORBIDDEN', 403, '같은 주소에서만 요청할 수 있습니다.');
       const { pathname } = new URL(request.url, 'http://' + host);
       if (request.method === 'GET' && pathname === '/health') {
-        return send(response, 200, { ok: true, mode: pilot ? 'pilot' : 'local_demo', schema_version: SCHEMA_VERSION });
+        return send(response, 200, { ok: true, mode: pilot ? 'pilot' : 'local_demo', schema_version: SCHEMA_VERSION,
+          subscriptions_enabled: pilot?.subscriptionsEnabled !== false });
       }
       const route = pathname.match(/^\/(api|mock)\/([A-Za-z]+\.[A-Za-z]+)$/);
       if (route) {
@@ -219,7 +225,7 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
         if (pilot) return send(response, 200, { data: await pilotRequest(operation, args, request, response) });
         let data;
         if (operation === 'subscription.apply') {
-          data = service.run(operation, { id: 'subscription-public', role: 'public' }, args);
+          data = service.run(operation, subscriptionVisitor, args);
         } else if (operation === 'demo.accounts') {
           data = service.accounts();
         } else if (operation === 'demo.signIn') {

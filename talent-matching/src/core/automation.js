@@ -184,7 +184,7 @@ export function applyForSubscription(state, args, time) {
   validate(!invalid.length, '신청에 필요한 항목을 확인해주세요.', { fields: invalid });
   const application = {
     id: randomUUID(), company, email, position, agreed: true,
-    ...(state.pilot && { actor_id: args.actor_id }),
+    ...(args.actor_id && { actor_id: args.actor_id }),
     received_at: new Date(time).toISOString(), status: 'received',
   };
   ensureAutomation(state).applications[application.id] = application;

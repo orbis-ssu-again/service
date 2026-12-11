@@ -182,6 +182,38 @@ test('초대형 HTTP 파일럿에서 진입→수집→제안→동의→공개�
   assert.doesNotMatch(await readFile(filename, 'utf8'), /participant-1@example\.invalid/);
 });
 
+test('파일럿 방문자가 초대 코드 없이 구독 상담을 신청하고 운영자만 접수 내역을 확인한다', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'orbis-subscription-test-'));
+  const filename = join(dir, 'pilot.json');
+  const operatorKey = code();
+  const app = await launch({ filename, operatorKey });
+  t.after(async () => { await app.close(); await rm(dir, { recursive: true, force: true }); });
+
+  const input = {
+    company: '테스트 기업', email: 'Subscription@example.invalid', position: '앱 개발자',
+    agreed: true, operation_id: randomUUID(), actor_id: 'ops',
+  };
+  await assert.rejects(app.call('subscription.apply', input), { status: 401 });
+  await assert.rejects(app.call('subscription.applyPublic', input, null, 'api', 'https://other.example.test'), { status: 403 });
+  await assert.rejects(app.call('subscription.applyPublic', { ...input, agreed: false }), { code: 'VALIDATION_REQUIRED', status: 422 });
+  const { data: receipt } = await app.call('subscription.applyPublic', input);
+  assert.equal(receipt.status, 'received');
+  assert.equal(receipt.email, undefined);
+  const { data: replay } = await app.call('subscription.applyPublic', input);
+  assert.equal(replay.id, receipt.id);
+
+  await assert.rejects(app.call('batch.status'), { status: 401 });
+  const operator = await app.signIn(operatorKey);
+  const report = await operator.read('batch.status');
+  assert.equal(report.total_applications, 1);
+  assert.equal(report.applications[0].email, 'subscription@example.invalid');
+  const state = JSON.parse(await readFile(filename, 'utf8'));
+  assert.equal(state.automation.applications[receipt.id].actor_id, undefined);
+  const candidate = await invite(operator, 'candidate', 1);
+  const participant = await app.signIn(candidate.token);
+  await assert.rejects(participant.read('batch.status'), { status: 403 });
+});
+
 test('이메일은 동의한 계정에만 준비하고 철회 후 대기 중인 발송을 취소한다', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'orbis-outbox-test-'));
   const filename = join(dir, 'pilot.json');
@@ -273,6 +305,7 @@ test('Vercel 참가자 로그인에서 Supabase 예약 매칭과 동의 기반 �
   await register(candidate, company);
   await candidate.write('pilot.preferencesSet', { opted_in: true });
   await assert.rejects(company.write('subscription.apply', {}), { status: 404 });
+  await assert.rejects(web.call('subscription.applyPublic', {}), { status: 404 });
   await web.call('runtime?orbis_route=tick', {}, undefined, 'api', null, 'Bearer ' + env.ORBIS_SCHEDULER_SECRET);
   assert.equal((await company.read('match.list')).length, 1);
   assert.equal(sent.length, 1);

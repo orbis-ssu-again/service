@@ -29,7 +29,7 @@ flowchart LR
 | `ORBIS_OPERATOR_KEY` | 운영자 로그인을 위한 64자리 소문자 16진수 |
 | `ORBIS_SCHEDULER_SECRET` | 예약 호출만 허용하는 별도의 64자리 소문자 16진수 |
 | `ORBIS_RESEND_API_KEY`, `ORBIS_MAIL_FROM` | 메일 알림을 사용하면 두 값 모두 설정 |
-| `ORBIS_SUBSCRIPTIONS_ENABLED` | 기본값 `0`. 기업 구독 상담이 필요하면 `1` |
+| `ORBIS_SUBSCRIPTIONS_ENABLED` | `1`이면 방문자가 `/subscribe`에서 초대 코드 없이 기업 상담을 신청할 수 있습니다. 접수를 중지하려면 `0`을 설정합니다. |
 
 3. `npm run workers:check`로 Cloudflare 번들을 확인한 뒤 `npm run workers:deploy`로 배포합니다. Wrangler가 `.env.cloudflare.local`의 값을 Worker 비밀 설정에 등록합니다. 배포 결과의 HTTPS 주소와 `ORBIS_PILOT_ORIGIN`이 일치해야 합니다. [Wrangler 배포와 비밀 설정](https://developers.cloudflare.com/workers/wrangler/commands/workers/)
 4. Supabase Vault에 `orbis_pilot_origin`과 `orbis_scheduler_secret`을 추가합니다. 값은 Worker의 HTTPS 기본 주소와 `ORBIS_SCHEDULER_SECRET`입니다. 다른 호스팅에서 이전하는 경우 Vault의 기존 값을 갱신합니다. [Supabase Vault](https://supabase.com/docs/guides/database/vault)

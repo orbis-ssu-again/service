@@ -6,6 +6,13 @@
   "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
   "workers_dev": true,
   "preview_urls": false,
+  "ratelimits": [
+    {
+      "name": "SUBSCRIPTION_LIMIT",
+      "namespace_id": "816927",
+      "simple": { "limit": 10, "period": 60 }
+    }
+  ],
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",

@@ -15,8 +15,16 @@ function createApi(env) {
 }
 
 export default {
-  fetch(request, env, ctx) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (request.method === 'POST' && url.pathname === '/api/subscription.applyPublic' && env.ORBIS_SUBSCRIPTIONS_ENABLED === '1') {
+      const key = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+      const { success } = await env.SUBSCRIPTION_LIMIT.limit({ key });
+      if (!success) {
+        return Response.json({ error: { code: 'RATE_LIMITED', message: '잠시 후 다시 신청해주세요.' } },
+          { status: 429, headers: { 'Cache-Control': 'no-store', 'Retry-After': '60' } });
+      }
+    }
     if (url.pathname === '/health' || url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       if (!api) {
         try {

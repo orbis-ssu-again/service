@@ -2,7 +2,7 @@ import { submitSubscription } from '../api-client.js';
 import { alertFor, el } from '../ui.js';
 
 function field(label, name, attrs) {
-  return el('label', { class: 'form-field', for: name }, el('span', {}, label),
+  return el('label', { class: 'form-field' }, el('span', {}, label),
     el('input', { id: name, name, required: true, ...attrs }));
 }
 
@@ -14,21 +14,20 @@ function terms() {
   );
 }
 
-export async function mount(root, { api } = {}) {
-  const prefs = api ? await api.read('pilot.preferences') : null;
+export function mount(root, { pilot = false } = {}) {
   const result = el('div', { class: 'feedback' });
   const button = el('button', { type: 'submit', class: 'primary apply-button' }, '구독 상담 신청');
-  const form = el('form', { class: 'stack', 'aria-describedby': 'demo-application-note' },
+  const form = el('form', { class: 'stack', 'aria-describedby': 'application-note' },
     field('기업명', 'company', { maxlength: 100, autocomplete: 'organization', placeholder: '예: 모래소프트' }),
     field('담당자 이메일', 'email', { type: 'email', maxlength: 160, autocomplete: 'email',
-      ...(prefs ? { value: prefs.email, readonly: true } : { placeholder: 'recruiting@example.invalid' }) }),
+      placeholder: 'recruiting@example.com' }),
     field('채용할 포지션', 'position', { maxlength: 160, placeholder: '예: 주니어 백엔드 개발자' }),
     el('label', { class: 'checkbox-field' },
       el('input', { name: 'agreed', type: 'checkbox', required: true }),
       '구독 상담을 위해 입력한 정보를 접수하는 데 동의합니다.'),
     button,
-    el('p', { class: 'meta', id: 'demo-application-note' }, api
-      ? '운영자가 등록된 이메일로 상담 일정을 안내합니다.'
+    el('p', { class: 'meta', id: 'application-note' }, pilot
+      ? '신청은 무료이며, 담당자가 이메일로 상담을 안내합니다.'
       : '현재는 로컬 데모입니다. 테스트 정보만 입력해 주세요.'),
   );
   const formArea = el('div', { class: 'stack' }, form, result);
@@ -45,12 +44,12 @@ export async function mount(root, { api } = {}) {
     const signature = JSON.stringify(request);
     if (pending?.signature !== signature) pending = { signature, id: crypto.randomUUID() };
     try {
-      const application = api ? await api.write('subscription.apply', request, pending.id) : await submitSubscription(request, pending.id);
+      const application = await submitSubscription(request, pending.id, pilot);
       const completed = el('section', { class: 'subscription-confirmation stack', role: 'status', tabindex: '-1' },
         el('span', { class: 'confirmation-mark', 'aria-hidden': 'true' }, '✓'),
         el('h3', {}, '구독 상담 신청을 접수했습니다'),
         el('p', {}, '접수 번호 ' + application.id.slice(0, 8)),
-        el('p', {}, api ? '운영자가 접수 내역을 확인합니다.' : '이 데모의 신청은 로컬에 기록됩니다.'),
+        el('p', {}, pilot ? '담당자가 입력하신 이메일로 연락드립니다.' : '이 데모의 신청은 로컬에 기록됩니다.'),
       );
       formArea.replaceChildren(completed);
       completed.focus();
