@@ -152,6 +152,12 @@ export async function mount(root, { api }) {
     }
   }, style);
   await refresh();
+  if (api.pilot) {
+    const { mountOutreach } = await import('./outreach.js');
+    const tools = el('div');
+    content.before(tools);
+    await mountOutreach(tools, api, JSON.parse(last).email.enabled);
+  }
   const poll = setInterval(async () => {
     if (!root.isConnected) return clearInterval(poll);
     if (busy || document.hidden) return;

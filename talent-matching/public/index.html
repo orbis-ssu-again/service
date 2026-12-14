@@ -3,30 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#172520">
+  <meta name="theme-color" content="#ffffff">
   <title>ORBIS 채용 매칭</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="/orbit.svg">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/features/match-feedback.css">
+  <link rel="stylesheet" href="/features/jobs.css">
+  <link rel="modulepreload" href="/ui.js">
+  <link rel="modulepreload" href="/api-client.js">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-  <aside class="sidebar">
-    <a class="brand" href="/" aria-label="ORBIS 메인"><span class="brand-mark" aria-hidden="true"></span>ORBIS</a>
-    <nav aria-label="주 메뉴">
-      <a href="/"><span class="nav-glyph nav-grid" aria-hidden="true"></span>자동화 대시보드</a>
-      <a href="/subscribe"><span class="nav-glyph nav-form" aria-hidden="true"></span>구직자 구독 신청</a>
-    </nav>
-    <div class="environment" hidden>
-      <label for="mode">데이터 환경</label>
-      <select id="mode"><option value="api">저장형 데모 API</option><option value="mock">초기화 가능한 모의 API</option></select>
-      <label for="account">합성 계정</label>
-      <select id="account"></select>
+  <a class="skip" href="#workspace">본문으로 건너뛰기</a>
+  <header class="masthead">
+    <div class="mast-inner">
+      <a class="brand" href="/" aria-label="ORBIS 메인"><img src="/orbit.svg" alt="" width="32" height="32">ORBIS</a>
+      <nav aria-label="주 메뉴"></nav>
+      <div class="environment" hidden>
+        <label for="mode">데이터 환경</label>
+        <select id="mode"><option value="api">저장형 데모 API</option><option value="mock">초기화 가능한 모의 API</option></select>
+        <label for="account">합성 계정</label>
+        <select id="account"></select>
+      </div>
     </div>
-  </aside>
+  </header>
   <main>
-    <div class="topline"><span>채용 매칭 워크스페이스</span><span id="connection" role="status">연결 확인 중</span></div>
-    <div id="workspace" aria-busy="true"></div>
+    <div class="topline" hidden><span>채용 매칭 워크스페이스</span><span id="connection" role="status"></span></div>
+    <div id="workspace" aria-busy="true" tabindex="-1"></div>
+    <noscript>공고를 보려면 브라우저에서 자바스크립트를 켜주세요.</noscript>
   </main>
 </body>
 </html>

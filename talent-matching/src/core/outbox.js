@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { validateOpeningNotice } from './recruiting.js';
 import { factsFor } from './policy.js';
 import { isParticipantActive } from './pilot.js';
 import { contextKey, matchContext } from '../features/match-feedback/events.js';
@@ -25,7 +26,8 @@ export function leaseNotice(state, time) {
   if (!job) return null;
   const pair = state.pairs[job.match_id];
   const contact = state.contacts[job.actor_id];
-  if (!pair || !contact || !state.pilot.subscriptions[job.actor_id] || !isParticipantActive(state, job.actor_id)
+  const external = job.kind === 'opening';
+  if (external ? !validateOpeningNotice(state, job, time) : !pair || !contact || !state.pilot.subscriptions[job.actor_id] || !isParticipantActive(state, job.actor_id)
     || contextKey(matchContext(pair)) !== job.delivery_key || !factsFor(state, pair).proposed) {
     job.status = 'cancelled';
     return { job };
@@ -37,7 +39,7 @@ export function leaseNotice(state, time) {
   job.status = 'sending';
   job.attempts += 1;
   job.next_at = Math.min(time + delay * job.attempts, Date.parse(job.created_at) + maxRetry);
-  return { job, email: contact.email };
+  return { job, email: external ? job.email : contact.email };
 }
 
 export function finishNotice(state, id, status) {
@@ -46,14 +48,14 @@ export function finishNotice(state, id, status) {
 }
 
 export function resendMailer({ key, from, origin, request = fetch }) {
-  return async ({ id, email }) => {
+  return async ({ id, email, message }) => {
     try {
       const result = await request('https://api.resend.com/emails', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': 'orbis/' + id },
         body: JSON.stringify({
-          from, to: [email], subject: 'ORBIS에 새 매칭 제안이 있습니다',
-          text: 'ORBIS 파일럿에 로그인해 새 매칭 제안 또는 알림 수신 설정을 확인해주세요.\n' + origin + '/matches',
+          from, to: [email], subject: message?.subject ?? 'ORBIS에 새 매칭 제안이 있습니다',
+          text: message?.text ?? 'ORBIS 파일럿에 로그인해 새 매칭 제안 또는 알림 수신 설정을 확인해주세요.\n' + origin + '/matches',
         }),
         signal: AbortSignal.timeout(8000),
       });

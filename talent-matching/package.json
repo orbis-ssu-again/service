@@ -14,7 +14,10 @@
     "candidate:preview": "node src/features/candidate-intake/cli.js",
     "collect:startup-jobs": "node scripts/collect-startup-jobs.mjs",
     "workers:check": "npx --yes wrangler@4.171.0 deploy --dry-run",
-    "workers:deploy": "npx --yes wrangler@4.171.0 deploy --secrets-file .env.cloudflare.local"
+    "workers:deploy": "npx --yes wrangler@4.171.0 deploy --secrets-file .env.cloudflare.local",
+    "collect:aside-jobs": "node scripts/collect-aside-jobs.mjs",
+    "publish:jobs": "node scripts/publish-jobs.mjs",
+    "review:portfolios": "node scripts/review-portfolios.mjs"
   },
   "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
 }

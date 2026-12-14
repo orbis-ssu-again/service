@@ -1,0 +1,109 @@
+{
+  "boards": [
+    {
+      "id": "furiosaai",
+      "company": "퓨리오사AI",
+      "provider": "greenhouse",
+      "board": "furiosaai",
+      "url": "https://furiosa.ai/careers",
+      "classification": "startup",
+      "evidenceUrl": "https://furiosa.ai/blog/announcing-furiosaais-125m-series-c-bridge-funding-to-scale-sustainable-ai-compute"
+    },
+    {
+      "id": "twelve-labs",
+      "company": "트웰브랩스",
+      "provider": "ashby",
+      "board": "twelve-labs",
+      "url": "https://jobs.ashbyhq.com/twelve-labs",
+      "classification": "startup",
+      "evidenceUrl": "https://www.jobkorea.co.kr/company/46133690"
+    },
+    {
+      "id": "cheiron",
+      "company": "Cheiron",
+      "provider": "ashby",
+      "board": "Cheiron",
+      "url": "https://jobs.ashbyhq.com/Cheiron",
+      "classification": "startup",
+      "evidenceUrl": "https://app.dealroom.co/companies/phnyx_lab"
+    },
+    {
+      "id": "hopae",
+      "company": "호패",
+      "provider": "ashby",
+      "board": "hopae",
+      "url": "https://jobs.ashbyhq.com/hopae",
+      "classification": "startup",
+      "evidenceUrl": "https://view.asiae.co.kr/en/article/2024102914040808737"
+    },
+    {
+      "id": "channel-corp",
+      "company": "채널코퍼레이션",
+      "provider": "lever",
+      "board": "zoyi",
+      "url": "https://jobs.lever.co/zoyi",
+      "classification": "startup",
+      "evidenceUrl": "https://www.catch.co.kr/comp/compsummary/l43131"
+    },
+    {
+      "id": "upstage",
+      "company": "업스테이지",
+      "provider": "website",
+      "url": "https://careers.upstage.ai/ko/upstage",
+      "detailHosts": [
+        "careers.upstage.ai"
+      ],
+      "pathPattern": "^/(?:ko/)?o/\\d+/?$",
+      "classification": "startup",
+      "evidenceUrl": "https://www.upstage.ai/news/upstage-series-b-funding"
+    },
+    {
+      "id": "rebellions",
+      "company": "리벨리온",
+      "provider": "website",
+      "url": "https://rebellions.ai/careers/",
+      "detailHosts": [
+        "rebellions.career.greetinghr.com"
+      ],
+      "pathPattern": "^/(?:ko/)?o/\\d+/?$",
+      "classification": "startup",
+      "evidenceUrl": "https://rebellions.ai/newsroom/rebellions-scales-global-growth-with-silicon-valley-backed-series-c/"
+    },
+    {
+      "id": "liner",
+      "company": "라이너",
+      "provider": "website",
+      "url": "https://liner.com/careers/jobs",
+      "detailHosts": [
+        "liner.com"
+      ],
+      "pathPattern": "^/careers/jobs/\\d+/?$",
+      "classification": "startup",
+      "evidenceUrl": "https://liner.com/ko/news/Liner-SeriesC"
+    },
+    {
+      "id": "superb-ai",
+      "company": "슈퍼브에이아이",
+      "provider": "website",
+      "url": "https://careers.superb-ai.com/",
+      "detailHosts": [
+        "careers.superb-ai.com"
+      ],
+      "pathPattern": "^/job_posting/[A-Za-z0-9]+/?$",
+      "classification": "startup",
+      "evidenceUrl": "https://www.ycombinator.com/companies/superb-ai"
+    },
+    {
+      "id": "payhere",
+      "company": "페이히어",
+      "provider": "website",
+      "url": "https://careers.payhere.in/",
+      "detailHosts": [
+        "careers.payhere.in"
+      ],
+      "pathPattern": "^/job_posting/[A-Za-z0-9]+/?$",
+      "classification": "startup",
+      "evidenceUrl": "https://careers.payhere.in/pr"
+    }
+  ]
+}

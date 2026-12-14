@@ -1,3 +1,4 @@
+import { pageShell } from './page-shell.js';
 import { createServer as httpServer } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -18,7 +19,7 @@ const contentType = {
   html: 'text/html; charset=utf-8',
   css: 'text/css; charset=utf-8',
   js: 'text/javascript; charset=utf-8',
-  jpg: 'image/jpeg',
+  jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', ico: 'image/x-icon', svg: 'image/svg+xml',
 };
 const securityHeaders = {
   'Cache-Control': 'no-store',
@@ -26,7 +27,7 @@ const securityHeaders = {
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
 };
-const appPaths = new Set(['/', '/subscribe', '/candidate', '/company', '/matches', '/pilot']);
+const appPaths = new Set(['/', '/subscribe', '/candidate', '/company', '/matches', '/jobs', '/pilot']);
 const subscriptionVisitor = { id: 'subscription-public', role: 'public' };
 
 function preparePilot(state, pilot) {
@@ -177,7 +178,7 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
     const lease = await withPilot(service => service.leaseNotification());
     if (!lease) return false;
     if (lease.email) {
-      const status = await pilot.mailer({ id: lease.job.id, email: lease.email });
+      const status = await pilot.mailer({ id: lease.job.id, email: lease.email, ...(lease.job.message && {message: lease.job.message}) });
       await withPilot(service => service.finishNotification(lease.job.id, status));
     }
     return true;
@@ -248,7 +249,15 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
       }
       if (request.method === 'GET') {
         const asset = appPaths.has(pathname) ? '/index.html' : pathname;
-        if (asset === '/startup-team.jpg' || /^\/(?:features\/)?[a-z0-9-]+\.(?:js|css|html)$/.test(asset)) {
+        if (asset === '/index.html') {
+          const html = await readFile(join(projectRoot(), 'public', asset), 'utf8');
+          return send(response, 200, pageShell(html, pathname, {
+            pilot: Boolean(pilot), subscriptions: pilot?.subscriptionsEnabled !== false,
+            hasSession: (request.headers.cookie ?? '').split(';').some(c => c.trim().startsWith(cookieName + '=')),
+          }), contentType.html);
+        }
+        if (asset === '/orbit.svg' || asset === '/letter.svg' || /^\/companies\/[a-z]+\.(png|ico|svg|webp)$/.test(asset)
+          || asset === '/startup-team.jpg' || /^\/(?:features\/)?[a-z0-9-]+\.(?:js|css|html)$/.test(asset)) {
           const body = await readFile(join(projectRoot(), 'public', asset));
           return send(response, 200, body, contentType[asset.split('.').at(-1)]);
         }

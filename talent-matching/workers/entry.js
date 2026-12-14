@@ -1,9 +1,10 @@
+import { pageShell } from '../src/page-shell.js';
 import { httpServerHandler } from 'cloudflare:node';
 import { createServer } from 'node:http';
 import { billingRequest, renewSubscriptions } from '../src/features/billing/runtime.js';
 import { configurationError, createSupabasePilotHandler } from '../src/pilot-runtime.js';
 
-const pages = new Set(['/candidate', '/company', '/matches', '/pilot', '/subscribe']);
+const pages = new Set(['/', '/candidate', '/company', '/matches', '/jobs', '/pilot', '/subscribe']);
 const checkoutPolicy = "default-src 'self'; script-src 'self' https://js.tosspayments.com; "
   + "connect-src 'self' https://*.tosspayments.com https://*.toss.im; "
   + "frame-src https://*.tosspayments.com https://*.toss.im; "
@@ -44,11 +45,19 @@ export default {
       return api.fetch(request, env, ctx);
     }
     if ((request.method === 'GET' || request.method === 'HEAD') && pages.has(url.pathname)) {
-      const asset = await env.ASSETS.fetch(new Request(new URL('/', url), request));
-      if (url.pathname !== '/subscribe' || !['test', 'live'].includes(env.ORBIS_BILLING_MODE)) return asset;
+      const asset = await env.ASSETS.fetch(new URL('/', url));
+      if (!asset.ok) return asset;
       const headers = new Headers(asset.headers);
-      headers.set('Content-Security-Policy', checkoutPolicy);
-      return new Response(asset.body, { status: asset.status, headers });
+      for (const key of ['etag', 'content-length', 'content-encoding', 'last-modified']) headers.delete(key);
+      headers.set('Cache-Control', 'private, no-store');
+      if (url.pathname === '/subscribe' && ['test', 'live'].includes(env.ORBIS_BILLING_MODE)) {
+        headers.set('Content-Security-Policy', checkoutPolicy);
+      }
+      const body = request.method === 'HEAD' ? null : pageShell(await asset.text(), url.pathname, {
+        pilot: true, subscriptions: env.ORBIS_SUBSCRIPTIONS_ENABLED === '1',
+        hasSession: /(?:^|;\s*)__Host-orbis=/.test(request.headers.get('cookie') ?? ''),
+      });
+      return new Response(body, { headers });
     }
     return env.ASSETS.fetch(request);
   },

@@ -11,6 +11,7 @@ import {
   beginPilotSession, changePilotAccess, createPilotAccount, endPilotSession, erasePilotRecord,
   lookupPilotSession, pilotAccountList, pilotPreferences, setPilotPreferences,
 } from './pilot.js';
+import { createOutreach, listOutreach, updateOutreach } from './recruiting.js';
 import { finishNotice, leaseNotice } from './outbox.js';
 import {
   confirmationIssues, identifier, isConfirmed, isObject, requireVersion, validateFields, writableFields,
@@ -260,6 +261,7 @@ function stop(state, actor, args) {
 }
 
 const reads = {
+  'outreach.list': listOutreach,
   'pilot.accounts': pilotAccountList,
   'pilot.preferences': pilotPreferences,
   'candidate.readDraft': (state, actor, args) => draft(state, 'candidate', candidateRecord(state, actor, args)),
@@ -341,6 +343,8 @@ const writes = {
   },
   'protection.withdraw': withdraw,
   'protection.stop': stop,
+  'outreach.create': createOutreach,
+  'outreach.update': updateOutreach,
   'batch.run': (state, actor, args, _fault, time) => {
     authorized(actor.role === 'operator');
     return runBatch(state, args.kind, 'manual', time);
