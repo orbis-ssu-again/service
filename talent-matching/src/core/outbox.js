@@ -55,6 +55,8 @@ export function resendMailer({ key, from, origin, request = fetch }) {
         headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': 'orbis/' + id },
         body: JSON.stringify({
           from, to: [email], subject: message?.subject ?? 'ORBIS에 새 매칭 제안이 있습니다',
+          ...(message?.html && {html:message.html}),
+          ...(message?.unsubscribe && {headers:{'List-Unsubscribe':'<'+message.unsubscribe+'>','List-Unsubscribe-Post':'List-Unsubscribe=One-Click'}}),
           text: message?.text ?? 'ORBIS 파일럿에 로그인해 새 매칭 제안 또는 알림 수신 설정을 확인해주세요.\n' + origin + '/matches',
         }),
         signal: AbortSignal.timeout(8000),

@@ -1,4 +1,4 @@
-const categories = [
+export const categories = [
   ['AI·머신러닝', /machine learning|머신러닝|\b(?:ai|ml|llm|mlops)\b|인공지능|딥러닝|컴퓨터 비전/i],
   ['데이터 분석', /data analy|data scien|데이터 분석|데이터 사이언/i],
   ['백엔드', /back[ -]?end|백엔드|server engineer/i],
@@ -44,13 +44,30 @@ export function experienceLabel([min,max]) {
   if (max !== null) return min + '–' + max + '년';
   return min ? min + '년 이상' : '경력 무관';
 }
-export function proposal(job, reason) {
-  return {
-    subject: '[ORBIS] ' + job.company + ' ' + job.title + ' 채용 공고를 공유드립니다',
-    text: ['안녕하세요. 스타트업 채용 정보를 연결하는 ORBIS 팀입니다.', reason,
-      job.company + '의 ' + job.title + ' 공고를 공유드립니다.',
-      '채용 조건 확인과 지원은 아래 기업 공식 페이지에서 직접 하실 수 있습니다.', job.url,
-      'ORBIS가 독립적으로 찾아드린 공개 공고이며, 지원 여부는 자유롭게 결정하시면 됩니다.',
-      '추가 연락을 원하지 않으시면 이 메일에 수신 거부라고 답장해 주세요. 감사합니다.'].join('\n\n'),
-  };
+
+const escapeHTML = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export function proposal(job, reason, unsubscribe) {
+  const role = job.company + ' · ' + job.title;
+  const details = [job.region,experienceLabel(job.years)].filter(Boolean).join('  ·  ');
+  const intro = '안녕하세요. 스타트업 채용 공고를 소개하는 ORBIS 팀입니다.';
+  const note = 'ORBIS가 선정한 공개 공고입니다. 지원 조건과 마감일은 기업 페이지에서 확인해 주세요.';
+  const optout = '공고 안내를 그만 받으려면 수신 거부라고 답장해 주세요.';
+  const text = [intro,reason,role,details,job.url,note,optout,unsubscribe && '수신 거부 '+unsubscribe].filter(Boolean).join('\n\n');
+  const h = escapeHTML;
+  const html = `<!doctype html><html lang="ko"><body style="margin:0;background:#f5f5f4;color:#191a1e;font-family:Arial,'Apple SD Gothic Neo',sans-serif">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:white;border-radius:16px">
+<tr><td style="padding:32px 28px 22px;border-bottom:1px solid #ececec;font-size:20px;font-weight:800;letter-spacing:-1px"><span style="color:#fa5822">◉</span> ORBIS <span style="float:right;font-size:11px;letter-spacing:1px;color:#62636a;line-height:25px">CAREER LETTER</span></td></tr>
+<tr><td style="padding:28px;font-size:16px;line-height:1.7;word-break:keep-all">
+<p style="margin:0">${intro}</p><p style="margin:12px 0 26px">${h(reason)}</p>
+<div style="padding:22px;background:#f7f7f6;border-radius:12px">
+<strong style="font-size:14px;color:#aa390e">${h(job.company)}</strong>
+<h1 style="font-size:23px;line-height:1.35;margin:6px 0">${h(job.title)}</h1>
+<div style="font-size:14px;color:#606168">${h(details)}</div>
+<a href="${h(job.url)}" style="display:inline-block;margin-top:18px;border-radius:8px;padding:10px 18px;color:white;background:#191a1e;font-size:14px;text-decoration:none">채용 공고 보기 ↗</a></div>
+<p style="font-size:14px;color:#606168;margin:20px 0 0">${note}</p></td></tr>
+<tr><td style="border-top:1px solid #ececec;padding:18px 28px 24px;font-size:13px;line-height:1.65;color:#686970">${optout}
+${unsubscribe ? '<br><a style="color:#444" href="'+h(unsubscribe)+'">공고 안내 수신 거부</a>' : ''}</td></tr></table></td></tr></table></body></html>`;
+  return {subject:'[ORBIS] '+role+' 채용 안내', text, html, unsubscribe,
+    dm:[intro,reason,role+' 공고를 공유드립니다. 관심 있으시면 아래에서 확인해 주세요.',job.url].join('\n')};
 }

@@ -338,3 +338,22 @@ test('Vercel 참가자 로그인에서 Supabase 예약 매칭과 동의 기반 �
   assert.equal(sent.length, 1);
   assert.doesNotMatch(JSON.stringify(state), new RegExp(env.ORBIS_OPERATOR_KEY));
 });
+
+test('구독 출시 알림은 이메일만 접수하며 기업 신청 및 비활성 결제는 거부한다',async t=>{
+  const operatorKey=code();
+  const app=await launch({operatorKey});
+  t.after(app.close);
+  const input={email:'waitlist@example.invalid',agreed:true,operation_id:randomUUID(),purpose:'launch'};
+  for (const fields of [{purpose:'company_free'},{company:'test'},{audience:'company'}]) {
+    await assert.rejects(app.call('subscription.applyPublic',{...input,...fields}),{status:422});
+  }
+  await assert.rejects(app.call('subscription.applyPublic',{...input,purpose:'checkout'}),{status:404});
+  await app.call('subscription.applyPublic',{...input,name:'ignore',desired_role:'ignore'});
+  const ops=await app.signIn(operatorKey);
+  const {applications}=await ops.read('batch.status');
+  assert.equal(applications.length,1);
+  assert.equal(applications[0].purpose,'launch');
+  assert.equal(applications[0].email,input.email);
+  assert.equal(applications[0].name,undefined);
+  assert.equal(applications[0].desired_role,undefined);
+});

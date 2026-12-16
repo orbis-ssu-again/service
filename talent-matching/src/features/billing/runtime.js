@@ -1,18 +1,21 @@
+import { readMember } from '../google-auth.js';
+import { accessHash } from '../../core/pilot.js';
+import { monthlyKRW } from '../../../public/features/pricing.js';
 import { ApiError, requireThat } from '../../core/errors.js';
 import { supabaseStorage } from '../../core/supabase-store.js';
 import { createBillingService } from './service.js';
 import { tossGateway } from './toss.js';
 
-const postOperations = new Set(['start', 'confirm', 'status', 'cancel']);
+const postOperations = new Set(['start', 'confirm', 'mine', 'status', 'cancel']);
 const responseHeaders = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
 
 function publicPlan(env) {
   const mode = env.ORBIS_BILLING_MODE;
   if (!mode || mode === 'off') return null;
-  const amount = Number(env.ORBIS_BILLING_AMOUNT_KRW);
+  const amount = Number(env.ORBIS_BILLING_AMOUNT_KRW ?? monthlyKRW);
   const termsUrl = new URL(env.ORBIS_BILLING_TERMS_URL);
   const keyPrefix = mode === 'live' ? 'live' : 'test';
-  if (!['test', 'live'].includes(mode) || !Number.isSafeInteger(amount) || amount <= 0
+  if (!['test', 'live'].includes(mode) || amount !== monthlyKRW
     || termsUrl.protocol !== 'https:' || termsUrl.username || termsUrl.password
     || !new RegExp('^' + keyPrefix + '_ck_[A-Za-z0-9_-]+$').test(env.ORBIS_TOSS_CLIENT_KEY ?? '')
     || !new RegExp('^' + keyPrefix + '_sk_[A-Za-z0-9_-]+$').test(env.ORBIS_TOSS_SECRET_KEY ?? '')
@@ -49,9 +52,9 @@ async function readBody(request) {
   }
 }
 
-function serviceFrom(env, plan, request) {
+function serviceFrom(env, plan, request, owner = null) {
   return createBillingService({
-    plan, encryptionKey: env.ORBIS_BILLING_ENCRYPTION_KEY, provider: tossGateway(env.ORBIS_TOSS_SECRET_KEY, request),
+    plan, owner, encryptionKey: env.ORBIS_BILLING_ENCRYPTION_KEY, provider: tossGateway(env.ORBIS_TOSS_SECRET_KEY, request),
     transact: supabaseStorage(env.SUPABASE_URL, env.SUPABASE_SECRET_KEY ?? env.SUPABASE_SERVICE_ROLE_KEY, request),
   });
 }
@@ -66,7 +69,9 @@ export async function billingRequest(incoming, env, operation, request = fetch) 
     requireThat(incoming.method === 'POST' && incoming.headers.get('Origin') === url.origin,
       'FORBIDDEN', 403, '같은 주소에서만 결제를 요청할 수 있습니다.');
     const args = await readBody(incoming);
-    const billing = serviceFrom(env, plan, request);
+    const member = readMember(incoming,env);
+    requireThat(member, 'UNAUTHENTICATED',401,'Google 계정으로 로그인해주세요.');
+    const billing = serviceFrom(env, plan, request, accessHash('google:' + member.sub));
     return Response.json({ data: await billing[operation](args) }, { headers: responseHeaders });
   } catch (error) {
     const info = error instanceof ApiError ? error : new ApiError('BILLING_UNAVAILABLE', 503, '결제 연결을 확인해주세요.');

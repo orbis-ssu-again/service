@@ -44,7 +44,8 @@ export const billingOperation = (operation, args) => request('api', 'billing.' +
 
 export async function billingPlan() {
   const response = await fetch('/api/billing.plan', { cache: 'no-store' });
-  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) return null;
+  if (response.status===404) return null;
+  if (!response.ok || !response.headers.get('Content-Type')?.includes('application/json')) throw new Error('결제 설정을 확인할 수 없습니다. 잠시 후 다시 시도해주세요.');
   return (await response.json()).data;
 }
 
@@ -70,4 +71,10 @@ export async function pilotSession() {
     },
     signOut: () => read('auth.signOut'),
   };
+}
+
+export function discovery(operation, args = {}) {
+  let code;
+  try { code = localStorage.getItem('orbis-billing-management') ?? undefined; } catch { /* guest */ }
+  return request('api','discovery.' + operation, {...args,code});
 }

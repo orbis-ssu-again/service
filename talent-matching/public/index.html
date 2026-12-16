@@ -4,11 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <title>ORBIS 채용 매칭</title>
+  <title>ORBIS · 채용의 새로운 궤도</title>
+  <meta name="description" content="일하고 싶은 팀을 한 문장으로 알려주세요. ORBIS가 나의 경험과 채용 조건을 비교해 스타트업을 추천합니다.">
   <link rel="icon" href="/orbit.svg">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/features/match-feedback.css">
   <link rel="stylesheet" href="/features/jobs.css">
+  <link rel="stylesheet" href="/features/orbit.css">
+  <link rel="stylesheet" href="/features/motion.css">
   <link rel="modulepreload" href="/ui.js">
   <link rel="modulepreload" href="/api-client.js">
   <script type="module" src="/app.js"></script>
@@ -18,7 +21,8 @@
   <header class="masthead">
     <div class="mast-inner">
       <a class="brand" href="/" aria-label="ORBIS 메인"><img src="/orbit.svg" alt="" width="32" height="32">ORBIS</a>
-      <nav aria-label="주 메뉴"></nav>
+      <button class="nav-toggle" type="button" aria-controls="site-links" aria-expanded="false" aria-label="메뉴 열기"></button>
+      <nav id="site-links" aria-label="주 메뉴"></nav>
       <div class="environment" hidden>
         <label for="mode">데이터 환경</label>
         <select id="mode"><option value="api">저장형 데모 API</option><option value="mock">초기화 가능한 모의 API</option></select>

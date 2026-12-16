@@ -1,0 +1,81 @@
+/* The browser owns history, focus, scroll restoration and real links. */
+@view-transition {navigation:auto}
+@keyframes page-out {to {opacity:0;transform:translateY(-8px)}}
+@keyframes page-in {from {opacity:0;transform:translateY(14px)}}
+@keyframes blend-out {to {opacity:0}}
+@keyframes blend-in {from {opacity:0}}
+@keyframes emerge {from {opacity:0;translate:0 14px}}
+@keyframes drift-in {from {opacity:0;scale:.95;rotate:-3deg}}
+@keyframes pulse-save {0%{scale:.82}50%{scale:1.16}100%{scale:1}}
+@keyframes underline {from{scale:0 1}}
+@keyframes loading {0%{translate:-110% 0}100%{translate:335% 0}}
+@media (prefers-reduced-motion:no-preference) {
+  :root {--ease:cubic-bezier(.2,.72,.21,1);scroll-behavior:smooth}
+  .masthead {view-transition-name:site-header}
+  .account-art {animation:blend-in .55s ease-out}
+  .masthead:has(.open) {view-transition-name:none}
+  ::view-transition-group(*) {animation-duration:.32s;animation-timing-function:var(--ease)}
+  ::view-transition-old(root) {animation:page-out .22s ease-in both}
+  ::view-transition-new(root) {animation:page-in .38s var(--ease) both}
+  ::view-transition-old(site-header) {animation:blend-out .24s both}
+  ::view-transition-new(site-header) {animation:blend-in .24s both}
+  @supports not (view-transition-name:site-header) {
+    #workspace > :not(.space) {animation:emerge .38s var(--ease) backwards}
+  }
+  #workspace:empty[aria-busy=true]::after {content:'';position:fixed;top:0;left:0;width:30vw;height:2px;z-index:25;background:linear-gradient(90deg,transparent,#ff682d,transparent);animation:loading 1s .15s infinite both}
+  .hero-copy > * {animation:emerge .67s var(--ease) backwards}
+  .hero-copy h1 {animation-delay:.06s}
+  .hero-copy p {animation-delay:.12s}
+  .hero-links {animation-delay:.18s}
+  .foot-line {animation:blend-in .5s .3s backwards}
+  .world {animation:drift-in .9s var(--ease) backwards;transform-origin:0 0}
+  :is(a,button,input,select,textarea,summary,.import-tools label) {
+    transition:color .19s,background-color .19s,border-color .19s,box-shadow .22s,opacity .2s,scale .21s var(--ease),translate .24s var(--ease)
+  }
+  :is(a,button:not(:disabled),summary):active {scale:.972}
+  .nav-toggle::before,.nav-toggle::after,.importer summary svg {transition:transform .29s var(--ease)}
+  .brand img,.job-row .company-icon,.hero-links svg,.sun svg,.section-head svg,.consult svg,.live-posts svg,.job-info a svg,.pick>a svg,.foot-line a svg {transition:transform .34s var(--ease)}
+  .job-toolbar [aria-pressed=true]::after,nav a[aria-current]::after {animation:underline .32s var(--ease) backwards}
+  .bookmark[aria-pressed=true] svg {animation:pulse-save .3s var(--ease)}
+  .job-layout,.jobs-heading,.wish-form,.match-head,.subscription-form,.member-area,.subscription-confirmation,.notice,.feedback:not(:empty),.match-alert:not(:empty),.no-results,.extracted:not(:empty),.signal-list span,.picks > * {animation:emerge .35s var(--ease) backwards}
+  .wish-form,.job-layout,.picks > .pick {animation-delay:.055s}
+  .picks > .pick+.pick {animation-delay:.1s}
+  .picks > .gate,.picks > .pick+.pick+.pick {animation-delay:.15s}
+  .unlock .sun {animation:emerge .44s .16s var(--ease) backwards}
+  @supports (interpolate-size:allow-keywords){
+    details {interpolate-size:allow-keywords}
+    details::details-content {height:0;opacity:0;overflow:clip;transition:height .35s var(--ease),opacity .25s,content-visibility .35s allow-discrete}
+    details[open]::details-content {height:auto;opacity:1}
+  }
+  @supports not (interpolate-size:allow-keywords){
+    .importer[open] .import-area {animation:emerge .3s var(--ease)}
+  }
+  @media(hover:hover){
+    .brand:hover img {transform:rotate(28deg)}
+    .sun:hover,button.primary:hover,.examples button:hover,.show-more:hover,.consult:hover,.live-posts a:hover {translate:0 -2px}
+    .sun:hover {box-shadow:0 8px 32px #f4632533}
+    .hero-links a:hover svg,.section-head a:hover svg,.consult:hover svg,.sun:hover svg {transform:translateX(4px)}
+    .hero-links .sun:hover svg,.how .sun:hover svg,.live-posts a:hover svg,.job-info a:hover svg,.pick>a:hover svg {transform:translate(3px,-3px)}
+    .foot-line a:hover svg {transform:translateY(4px)}
+    .job-row:hover .company-icon {transform:scale(1.05)}
+  }
+  @media(max-width:800px){
+    [data-guest=true] nav {opacity:0;translate:0 -9px;transition:display .24s allow-discrete,translate .27s var(--ease),opacity .22s}
+    [data-guest=true] nav.open {opacity:1;translate:0 0}
+    [data-guest=true] nav.open a {animation:emerge .27s var(--ease) backwards}
+    [data-guest=true] nav.open a:nth-child(2) {animation-delay:25ms}
+    [data-guest=true] nav.open a:nth-child(3) {animation-delay:50ms}
+    [data-guest=true] nav.open a:nth-child(4) {animation-delay:75ms}
+    [data-guest=true] nav.open a:nth-child(5) {animation-delay:100ms}
+    @starting-style {[data-guest=true] nav.open {opacity:0;translate:0 -9px}}
+  }
+  @media(max-width:780px){
+    .finder {opacity:0;translate:0 -10px;transition:display .25s allow-discrete,translate .25s var(--ease),opacity .22s}
+    .finder.expanded {opacity:1;translate:0 0}
+    @starting-style {.finder.expanded {opacity:0;translate:0 -10px}}
+  }
+}
+@media (prefers-reduced-motion:reduce) {
+  :root {scroll-behavior:auto}
+  *,*::before,*::after,::view-transition-group(*),::view-transition-new(*),::view-transition-old(*) {animation:none!important;transition:none!important}
+}

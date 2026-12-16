@@ -9,12 +9,12 @@ const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf
 const visitor = { pilot:true, subscriptions:true, hasSession:false };
 
 test('첫 HTML부터 방문자 메뉴와 현재 탭이 일치하며 운영 메뉴가 노출되지 않는다', () => {
-  for (const path of ['/', '/jobs', '/subscribe', '/pilot', '/candidate', '/matches', '/company']) {
+  for (const path of ['/', '/jobs', '/recommend', '/subscribe', '/pilot', '/candidate', '/matches', '/company']) {
     const doc = pageShell(html, path, visitor);
     const menu = doc.match(/<nav[^>]*>(.*)<\/nav>/)[1];
-    assert.deepEqual([...menu.matchAll(/href="([^"]+)"/g)].map(m=>m[1]), ['/jobs','/subscribe','/pilot']);
+    assert.deepEqual([...menu.matchAll(/href="([^"]+)"/g)].map(m=>m[1]), ['/','/jobs','/recommend','/subscribe','/pilot']);
     assert.equal(menu.match(/aria-current/g).length, 1);
-    const active = ['/', '/jobs'].includes(path) ? '/jobs' : path === '/subscribe' ? path : '/pilot';
+    const active = ['/', '/jobs','/recommend','/subscribe'].includes(path) ? path : '/pilot';
     assert.ok(menu.includes(`href="${active}" aria-current="page"`));
     assert.doesNotMatch(doc, /자동화 대시보드|구직자 구독 신청/);
   }

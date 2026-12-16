@@ -63,14 +63,14 @@ function credentials(args) {
   return { id: args.application_id, hash: digest(args.management_code) };
 }
 
-function owned(records, auth, mode) {
+function owned(records, auth, mode, owner) {
   const record = records[auth.id];
-  requireThat(record?.mode === mode && timingSafeEqual(Buffer.from(record.manageHash), Buffer.from(auth.hash)),
+  requireThat(record?.mode === mode && (record.owner ?? null) === owner && timingSafeEqual(Buffer.from(record.manageHash), Buffer.from(auth.hash)),
     'NOT_FOUND', 404, '이 코드의 구독 정보를 찾을 수 없습니다.');
   return record;
 }
 
-export function createBillingService({ transact, provider, plan, encryptionKey, clock = Date.now }) {
+export function createBillingService({ transact, provider, plan, encryptionKey, owner = null, clock = Date.now }) {
   const vault = billingKeyVault(encryptionKey);
   const read = task => transact(state => state, state => task(recordsFor(state)));
   const write = task => transact(state => state, (state, persist) => {
@@ -149,12 +149,13 @@ export function createBillingService({ transact, provider, plan, encryptionKey, 
         '표시된 월 결제 금액과 자동 갱신 약관을 확인해주세요.');
       const time = clock();
       const candidate = await write((records, state) => {
-        if (records[auth.id]) return owned(records, auth, plan.mode);
+        if (records[auth.id]) return owned(records, auth, plan.mode, owner);
         const application = state.automation?.applications[auth.id];
-        requireThat(application?.audience === 'candidate' && Date.parse(application.received_at) + day > time,
+        requireThat(application?.audience === 'candidate' && application.purpose === 'checkout'
+          && (application.subscriberHash ?? null) === owner && Date.parse(application.received_at) + day > time,
           'NOT_FOUND', 404, '최근 접수한 구직자 신청 정보를 확인해주세요.');
         const record = {
-          manageHash: auth.hash, customerKey: randomUUID(), amount: plan.amount, termsUrl: plan.termsUrl,
+          owner, manageHash: auth.hash, customerKey: randomUUID(), amount: plan.amount, termsUrl: plan.termsUrl,
           mode: plan.mode, status: 'awaiting_card', agreedAt: time,
         };
         records[auth.id] = record;
@@ -167,10 +168,14 @@ export function createBillingService({ transact, provider, plan, encryptionKey, 
       validate(typeof args.auth_key === 'string' && /^[A-Za-z0-9_+=./-]{10,500}$/.test(args.auth_key), '카드 인증 정보를 확인해주세요.');
       const time = clock();
       const issued = await write(records => {
-        const record = owned(records, auth, plan.mode);
+        const record = owned(records, auth, plan.mode, owner);
         requireThat(!record.cancelledAt && args.customer_key === record.customerKey,
           'BILLING_CONFLICT', 409, '이 구독에서 카드 인증을 다시 시작해주세요.');
         if (record.card) return null;
+        requireThat(!owner || !Object.values(records).some(other => other !== record && other.owner === owner
+          && other.mode === plan.mode && (other.pending || other.paidUntil > time || other.issueUntil > time
+            || (!other.cancelledAt && other.card && other.status !== 'payment_failed'))),
+          'BILLING_CONFLICT', 409, '이 계정에 이용 중이거나 처리 중인 구독이 있습니다. 구독 관리를 확인해 주세요.');
         requireThat(record.agreedAt + day > time, 'BILLING_CONFLICT', 409, '카드 인증 요청이 만료되었습니다.');
         requireThat(!record.issueUntil || record.issueUntil <= time, 'BILLING_IN_PROGRESS', 409, '카드 인증을 확인 중입니다.');
         record.issueUntil = time + leaseMs;
@@ -183,8 +188,8 @@ export function createBillingService({ transact, provider, plan, encryptionKey, 
             'BILLING_UNAVAILABLE', 503, '카드 등록 결과를 확인해주세요.');
           const card = vault.encrypt(result.billingKey, issued.customer);
           await write(records => {
-            const record = owned(records, auth, plan.mode);
-            if (record.cancelledAt || record.issueUntil !== issued.until) return;
+            const record = owned(records, auth, plan.mode, owner);
+            if (record.cancelledAt || record.issueUntil !== issued.until || clock() >= issued.until) return;
             record.card = card;
             record.nextAt = time;
             record.status = 'awaiting_payment';
@@ -192,23 +197,34 @@ export function createBillingService({ transact, provider, plan, encryptionKey, 
           });
         } catch (error) {
           await write(records => {
-            const record = owned(records, auth, plan.mode);
+            const record = owned(records, auth, plan.mode, owner);
             if (record.issueUntil === issued.until) delete record.issueUntil;
           });
           throw error;
         }
       }
       await chargeOne(auth.id);
-      return read(records => brief(owned(records, auth, plan.mode)));
+      return read(records => brief(owned(records, auth, plan.mode, owner)));
+    },
+    async mine() {
+      requireThat(owner,'UNAUTHENTICATED',401,'구독 계정으로 로그인해주세요.');
+      return read(records => {
+        const record = Object.values(records).filter(r => r.owner === owner && r.mode === plan.mode && r.status !== 'awaiting_card')
+          .sort((a,b) => Number(b.paidUntil > clock()) - Number(a.paidUntil > clock()) || b.agreedAt - a.agreedAt)[0];
+        requireThat(record, 'NOT_FOUND',404,'이 계정으로 결제한 내역이 없습니다.');
+        return brief(record);
+      });
     },
     async status(args) {
       const auth = credentials(args);
-      return read(records => brief(owned(records, auth, plan.mode)));
+      return read(records => brief(owned(records, auth, plan.mode, owner)));
     },
     async cancel(args) {
-      const auth = credentials(args);
       return write(records => {
-        const record = owned(records, auth, plan.mode);
+        const record = owner && args.customer_key
+          ? Object.values(records).find(r => r.owner === owner && r.mode === plan.mode && r.customerKey === args.customer_key)
+          : owned(records, credentials(args), plan.mode, owner);
+        requireThat(record, 'NOT_FOUND',404,'구독 정보를 찾을 수 없습니다.');
         record.cancelledAt ??= clock();
         if (!record.pending) delete record.card;
         return brief(record);

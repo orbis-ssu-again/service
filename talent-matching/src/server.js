@@ -1,3 +1,5 @@
+import { outreachTool } from './features/outreach-tools.js';
+import { feed } from './features/discovery.js';
 import { pageShell } from './page-shell.js';
 import { createServer as httpServer } from 'node:http';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
@@ -27,7 +29,7 @@ const securityHeaders = {
   'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "default-src 'self'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
 };
-const appPaths = new Set(['/', '/subscribe', '/candidate', '/company', '/matches', '/jobs', '/pilot']);
+const appPaths = new Set(['/', '/dashboard', '/recommend', '/subscribe', '/candidate', '/company', '/matches', '/jobs', '/pilot']);
 const subscriptionVisitor = { id: 'subscription-public', role: 'public' };
 
 function preparePilot(state, pilot) {
@@ -145,6 +147,13 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
   async function pilotRequest(operation, args, request, response) {
     if (operation === 'subscription.applyPublic') {
       requireThat(pilot.subscriptionsEnabled !== false, 'NOT_FOUND', 404, '구독 상담 접수가 닫혀 있습니다.');
+      delete args.subscriberHash;
+      if (args.purpose === 'checkout') {
+        requireThat(['test','live'].includes(pilot.billingMode), 'NOT_FOUND', 404, '아직 결제가 열리지 않았습니다.');
+        const member = pilot.memberId?.(request.headers.cookie ?? '');
+        requireThat(member, 'UNAUTHENTICATED', 401, 'Google 로그인 후 구독해주세요.');
+        args.subscriberHash = accessHash('google:' + member);
+      }
       return withPilot(service => service.run(operation, subscriptionVisitor, args));
     }
     const cookie = (request.headers.cookie ?? '').split(';').map(value => value.trim()).find(value => value.startsWith(cookieName + '='));
@@ -163,6 +172,10 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
       return { signed_out: true };
     }
     requireThat(token, 'UNAUTHENTICATED', 401, '파일럿 접속 코드를 입력해주세요.');
+    if (['outreach.tools','outreach.suggest','outreach.send'].includes(operation)) {
+      return outreachTool(operation,args,token,withPilot,pilot);
+    }
+    if (operation === 'outreach.create') args.siteOrigin = pilot.origin.origin;
     return withPilot(service => {
       const actor = service.pilotActor(token);
       requireThat(actor, 'UNAUTHENTICATED', 401, '파일럿 접속 코드를 다시 입력해주세요.');
@@ -207,6 +220,27 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
           'UNAUTHENTICATED', 401, '예약 실행 인증이 필요합니다.');
         return await scheduledRequest(request, response);
       }
+      const stop = pilot && request.url.match(/^\/api\/unsubscribe\/([a-f0-9]{64})$/);
+      if (stop) {
+        const post = request.method === 'POST';
+        requireThat(post || request.method === 'GET','INVALID_REQUEST',405,'GET 또는 POST로 요청해 주세요.');
+        if (post) {
+          let body='';
+          for await (const part of request) {
+            body += part;
+            requireThat(body.length<2048,'INVALID_REQUEST',413,'요청을 확인해주세요.');
+          }
+          const type=request.headers['content-type'] ?? '';
+          const valid=type.startsWith('application/x-www-form-urlencoded') && new URLSearchParams(body).get('List-Unsubscribe')==='One-Click'
+            || type.startsWith('multipart/form-data;') && /name="List-Unsubscribe"\r\n\r\nOne-Click\r\n/.test(body);
+          requireThat(valid,'INVALID_REQUEST',400,'수신 거부 버튼을 눌러주세요.');
+          await withPilot(service=>service.unsubscribe(stop[1]));
+        }
+        response.writeHead(200,{...securityHeaders,'Content-Type':contentType.html,
+          'Content-Security-Policy':"default-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'"});
+        return response.end('<!doctype html><html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ORBIS 공고 안내</title><main><h1>ORBIS 공고 안내</h1>'
+          +(post?'수신 거부 요청을 처리했습니다.':'<form method="post"><button name="List-Unsubscribe" value="One-Click">공고 안내 수신 거부</button></form>')+'</main></html>');
+      }
       const origin = request.headers.origin;
       const siteOrigin = pilot?.origin.origin ?? 'http://' + host;
       requireThat(origin ? origin === siteOrigin : !pilot || request.method !== 'POST',
@@ -216,6 +250,7 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
         return send(response, 200, { ok: true, mode: pilot ? 'pilot' : 'local_demo', schema_version: SCHEMA_VERSION,
           subscriptions_enabled: pilot?.subscriptionsEnabled !== false });
       }
+      if (request.method === 'GET' && pathname === '/api/billing.plan') return send(response,200,{data:null});
       const route = pathname.match(/^\/(api|mock)\/([A-Za-z]+\.[A-Za-z]+)$/);
       if (route) {
         requireThat(request.method === 'POST', 'INVALID_REQUEST', 405, 'POST로 요청해주세요.');
@@ -223,9 +258,25 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
         requireThat(!pilot || (mode === 'api' && !operation.startsWith('demo.')), 'NOT_FOUND', 404, '지원하지 않는 작업입니다.');
         const service = services[mode];
         const args = await input(request);
+        if (mode === 'api' && ['discovery.feed','discovery.match','discovery.status'].includes(operation)) {
+          const action = operation.split('.')[1];
+          const cookie = request.headers.cookie ?? '';
+          const member = pilot?.memberId?.(cookie);
+          if (action==='feed' && !args.code && (!member || !['live','test'].includes(pilot.billingMode))) return send(response,200,{data:feed(Date.now())});
+          const name = secure ? '__Host-orbis-visitor' : 'orbis-visitor';
+          let visitor = cookie.split(';').map(c=>c.trim()).find(c=>c.startsWith(name+'='))?.slice(name.length+1);
+          if (!member && action !== 'feed' && !/^[a-f0-9-]{36}$/.test(visitor ?? '')) {
+            requireThat(action !== 'match','COOKIE_REQUIRED',401,'쿠키를 허용하고 페이지를 새로고침해 주세요.');
+            visitor = randomUUID();
+            response.setHeader('Set-Cookie', name+'='+visitor+'; Path=/; HttpOnly; Max-Age=31536000; SameSite=Lax'+(secure?'; Secure':''));
+          }
+          const identity = member ? 'google:'+member : 'browser:'+visitor;
+          const data = await withPilot(s=>s.discover(action,args,identity,pilot?.billingMode));
+          return send(response,200,{data});
+        }
         if (pilot) return send(response, 200, { data: await pilotRequest(operation, args, request, response) });
         let data;
-        if (operation === 'subscription.apply' || operation === 'subscription.applyPublic') {
+        if (operation === 'subscription.applyPublic') {
           data = service.run(operation, subscriptionVisitor, args);
         } else if (operation === 'demo.accounts') {
           data = service.accounts();
@@ -256,7 +307,7 @@ function createApp({ filename = null, automatic = false, intervals = DEFAULT_INT
             hasSession: (request.headers.cookie ?? '').split(';').some(c => c.trim().startsWith(cookieName + '=')),
           }), contentType.html);
         }
-        if (asset === '/orbit.svg' || asset === '/letter.svg' || /^\/companies\/[a-z]+\.(png|ico|svg|webp)$/.test(asset)
+        if (asset === '/eclipse.jpg' || /^\/vendor\/(?:three|pdf(-worker)?)\.js$/.test(asset) || asset === '/orbit.svg' || asset === '/letter.svg' || /^\/companies\/[a-z]+\.(png|ico|svg|webp)$/.test(asset)
           || asset === '/startup-team.jpg' || /^\/(?:features\/)?[a-z0-9-]+\.(?:js|css|html)$/.test(asset)) {
           const body = await readFile(join(projectRoot(), 'public', asset));
           return send(response, 200, body, contentType[asset.split('.').at(-1)]);

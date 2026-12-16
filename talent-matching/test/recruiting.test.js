@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { createService } from '../src/core/service.js';
 import { pilotSeed } from '../src/core/pilot.js';
 import { resendMailer } from '../src/core/outbox.js';
-import { openings } from '../public/features/openings.js';
+import { openings } from '../src/catalog/openings.js';
 import { recommend } from '../public/features/recommend.js';
 
 const opening = openings.find(row=>row.skills.length && !row.years[0] && /machine learning/i.test(row.title));
@@ -55,4 +55,80 @@ test('메일 제공자에게 검토한 공고와 단일 수신자만 보내고 �
   assert.equal(status,'accepted');
   service.finishNotification(id,status);
   assert.equal(service.leaseNotification(),null);
+});
+
+import { accessHash } from '../src/core/pilot.js';
+import { suggestReason, outreachTool, sender } from '../src/features/outreach-tools.js';
+
+test('Sol xhigh에는 검증된 공고와 기술만 보내며 다른 모델로 대체하지 않는다',async()=>{
+  const result = await suggestReason({...args,skills:'private, '+args.skills},'fake',async(url,options)=>{
+    assert.equal(url,'https://api.openai.com/v1/responses');
+    const body=JSON.parse(options.body);
+    assert.equal(body.model,'gpt-6.2-sol');
+    assert.equal(body.reasoning.effort,'xhigh');
+    assert.equal(body.store,false);
+    assert.doesNotMatch(body.input,/private|@|포트폴리오/);
+    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',
+      text:JSON.stringify({reason:args.reason})}]}]});
+  },time);
+  assert.equal(result.reason,args.reason);
+  await assert.rejects(suggestReason(args,'',null,time),{status:503});
+});
+
+function mailSetup() {
+  const state=pilotSeed();
+  const key='1'.repeat(64);
+  state.pilot.credentials.ops={hash:accessHash(key),active:true};
+  let saved;
+  const service=createService({initial:state,clock:()=>time,persist:next=>{saved=next;}});
+  const session=service.signInPilot(key).token;
+  const op=service.actor('ops');
+  const create=()=>service.run('outreach.create',op,{...args,siteOrigin:'https://orbis.example.com',operation_id:randomUUID()});
+  const {id}=create();
+  const current=()=>service.run('outreach.list',op,{})[0];
+  const send=(request,token=session)=>outreachTool('outreach.send',{id,access_token:'fake-access-token',confirmed:true},
+    token,fn=>fn(service),{googleClientId:'client',request});
+  return {current,send,service,create,stored:()=>JSON.stringify(saved)};
+}
+
+test('회사 계정만 전송하고 동시 발송은 한 건으로 제한하며 토큰은 저장하지 않는다',async()=>{
+  const {current,send,stored}=mailSetup();
+  await assert.rejects(send(null,'invalid'),{status:403});
+  await assert.rejects(send(async()=>Response.json({email_verified:true,email:'other@example.com'})),{status:403});
+  let count=0;
+  let raw;
+  const request=async(url,options)=>{
+    if (url.endsWith('/userinfo')) return Response.json({email_verified:true,email:sender});
+    assert.equal(url,'https://gmail.googleapis.com/gmail/v1/users/me/messages/send');
+    count++;
+    raw=Buffer.from(JSON.parse(options.body).raw,'base64url').toString();
+    return Response.json({id:'mock-id'});
+  };
+  const outcomes=await Promise.allSettled([send(request),send(request)]);
+  assert.equal(outcomes.filter(o=>o.status==='fulfilled').length,1);
+  assert.equal(count,1);
+  assert.match(raw,/To: candidate@example.com\r\n/);
+  assert.match(raw,/multipart\/alternative/);
+  assert.match(raw,/List-Unsubscribe-Post: List-Unsubscribe=One-Click/);
+  assert.match(raw,/text\/html/);
+  assert.equal(current().status,'accepted');
+  assert.doesNotMatch(stored(),/fake-access-token/);
+});
+
+test('수신 거부는 이후 모든 공고를 차단하고 전송 결과가 불명확해도 다시 보내지 않는다',async()=>{
+  const {service,current,create,send}=mailSetup();
+  const token=current().message.unsubscribe.split('/').at(-1);
+  service.unsubscribe(token);
+  service.unsubscribe(token);
+  assert.equal(current().status,'suppressed');
+  assert.equal(current().email,undefined);
+  assert.throws(create,/수신 거부/);
+  const request=async(url)=>{
+    if (url.endsWith('/userinfo')) return Response.json({email_verified:true,email:sender});
+    throw Error('connection lost');
+  };
+  await assert.rejects(send(request),{status:409});
+  const other=mailSetup();
+  assert.equal((await other.send(request)).status,'gmail_unknown');
+  await assert.rejects(other.send(request),{status:409});
 });

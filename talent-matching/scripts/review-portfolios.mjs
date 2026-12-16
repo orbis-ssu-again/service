@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFile, mkdir, writeFile, rename } from 'node:fs/promises';
 import { isIP } from 'node:net';
-import { openings } from '../public/features/openings.js';
+import { openings } from '../src/catalog/openings.js';
 import { recommend, roles } from '../public/features/recommend.js';
 
 const file = process.argv[2];

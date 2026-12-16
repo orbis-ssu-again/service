@@ -1,3 +1,5 @@
+import { discover } from '../features/discovery.js';
+import { openings } from '../catalog/openings.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { NOTICE_VERSION, SHARE_FIELDS } from '../../public/contract.js';
 import { applyForSubscription, batchOverview, BATCH_NAMES, DEFAULT_INTERVALS, ensureAutomation, nextBatchTime, runBatch } from './automation.js';
@@ -11,7 +13,7 @@ import {
   beginPilotSession, changePilotAccess, createPilotAccount, endPilotSession, erasePilotRecord,
   lookupPilotSession, pilotAccountList, pilotPreferences, setPilotPreferences,
 } from './pilot.js';
-import { createOutreach, listOutreach, updateOutreach } from './recruiting.js';
+import { claimGmail, unsubscribeNotice, createOutreach, listOutreach, updateOutreach } from './recruiting.js';
 import { finishNotice, leaseNotice } from './outbox.js';
 import {
   confirmationIssues, identifier, isConfirmed, isObject, requireVersion, validateFields, writableFields,
@@ -261,6 +263,10 @@ function stop(state, actor, args) {
 }
 
 const reads = {
+  'outreach.catalog': (state, actor) => {
+    authorized(state.pilot && actor.role === 'operator');
+    return openings;
+  },
   'outreach.list': listOutreach,
   'pilot.accounts': pilotAccountList,
   'pilot.preferences': pilotPreferences,
@@ -355,13 +361,12 @@ const writes = {
     ensureAutomation(state).paused = args.paused;
     return { paused: args.paused };
   },
-  'subscription.apply': (state, actor, args, _fault, time) => {
-    authorized(!state.pilot && actor.role === 'public');
-    return applyForSubscription(state, args, time);
-  },
   'subscription.applyPublic': (state, actor, args, _fault, time) => {
     authorized(actor.role === 'public');
-    return applyForSubscription(state, args, time, 'candidate');
+    validate(args.purpose === undefined || ['checkout','launch'].includes(args.purpose), '신청 유형을 확인해주세요.');
+    validate(!('company' in args || 'position' in args || args.audience === 'company'),
+      '구직자 신청만 가능합니다.', {fields:['name','desired_role']});
+    return applyForSubscription(state, args, time);
   },
   'protection.request': (state, actor, args) => {
     authorized(actor.role === 'candidate' || actor.role === 'company');
@@ -403,6 +408,7 @@ export function createService({ initial = seed(), persist = () => {}, mock = fal
   }
 
   return {
+    discover: (action, args, identity, mode) => discover(state, commit, action, args, identity, mode, clock()),
     accounts: () => Object.values(state.accounts),
     actor: id => identifier(id) && Object.hasOwn(state.accounts, id) ? state.accounts[id] : null,
     signInPilot(code, previousToken) {
@@ -417,6 +423,22 @@ export function createService({ initial = seed(), persist = () => {}, mock = fal
     signOutPilot(token) {
       const next = structuredClone(state);
       if (endPilotSession(next, token)) commit(next);
+    },
+    unsubscribe(token) {
+      const next = structuredClone(state);
+      if (unsubscribeNotice(next,token)) commit(next);
+    },
+    claimGmail(token,id) {
+      const next = structuredClone(state);
+      const lease = claimGmail(next,lookupPilotSession(next,token,clock()),id,clock());
+      commit(next);
+      return lease;
+    },
+    finishGmail(id,status) {
+      if (state.pilot?.outbox[id]?.status !== 'gmail_sending') return;
+      const next = structuredClone(state);
+      next.pilot.outbox[id].status = status;
+      commit(next);
     },
     leaseNotification() {
       if (!state.pilot?.emailEnabled) return null;

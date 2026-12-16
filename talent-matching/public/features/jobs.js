@@ -1,10 +1,12 @@
+import { animateRows } from './motion.js';
 import { el } from '../ui.js';
-import { openings } from './openings.js';
+import { discovery } from '../api-client.js';
+import { gate } from './gate.js';
 import { roles, recommend, experienceLabel, isOpen } from './recommend.js';
 import { browseOrder } from './browse-order.js';
 import { icon } from './icons.js';
 
-const logos = {
+export const logos = {
   '퓨리오사AI':'furiosa.png', '트웰브랩스':'twelve.png', Cheiron:'cheiron.png', '호패':'hopae.svg',
   '채널코퍼레이션':'channel.webp', '업스테이지':'upstage.png', '리벨리온':'rebellions.png',
   '라이너':'liner.ico', '슈퍼브에이아이':'superb.png', '페이히어':'payhere.png',
@@ -36,7 +38,9 @@ function listing({job, matches}, saved, toggle) {
     save);
 }
 
-export function mountJobs(root, subscriptions) {
+export async function mountJobs(root, subscriptions) {
+  const {jobs:openings, paid,total,companies} = await discovery('feed');
+  root.dataset.access=String(paid);
   const current = openings.filter(job=>isOpen(job));
   const regions = [...new Set(current.flatMap(j=>j.region.split(' · ')))].filter(r=>r!=='국내');
   const frequencies = new Map();
@@ -47,9 +51,10 @@ export function mountJobs(root, subscriptions) {
     try {
       const ids = JSON.parse(localStorage.getItem(storageKey) || '[]');
       saved.clear();
-      if (Array.isArray(ids)) for (const j of current) if (ids.includes(j.id)) saved.add(j.id);
+      if (Array.isArray(ids)) for (const id of ids) if (typeof id==='string') saved.add(id);
     } catch { /* Saving is still available until this page closes. */ }
   }
+  const savedCount = () => current.filter(j=>saved.has(j.id)).length;
   readSaved();
   window.addEventListener('storage', event=>{
     if (event.key === storageKey || event.key === null) {readSaved();render();}
@@ -69,8 +74,8 @@ export function mountJobs(root, subscriptions) {
     el('datalist',{id:'skill-names'},skills.map(value=>el('option',{value}))),
     chips,el('p',{class:'filter-help'},'입력한 기술과 일치하는 공고를 먼저 보여드립니다.'),close);
   const filters = el('button',{type:'button',class:'filter-toggle','aria-expanded':'false','aria-controls':'finder'});
-  const consult = el('a',{class:'consult',href:'/subscribe'},
-    el('strong',{},'맞춤 공고를 이메일로'),el('span',{},'구독 상담 신청',icon('arrow',16)));
+  const consult = el('a',{class:'consult',href:'/recommend'},
+    el('strong',{},'어떤 팀을 찾으세요?'),el('span',{},'맞춤 추천받기',icon('arrow',16)));
   const all = el('button',{type:'button'});
   const stored = el('button',{type:'button'});
   const order = el('select',{'aria-label':'정렬 기준'},el('option',{value:'match'},'추천순'),
@@ -85,11 +90,12 @@ export function mountJobs(root, subscriptions) {
     {timeZone:'Asia/Seoul', month:'long',day:'numeric'}) : '';
   root.replaceChildren(el('header',{class:'jobs-heading'},
     el('div',{},el('h1',{},'스타트업 채용 공고'),
-      el('p',{},current.length ? '기업 '+new Set(current.map(j=>j.company)).size+'곳  ·  '+date+' 공고 확인' : '공고 업데이트 중')),
+      el('p',{},current.length ? paid?'기업 '+companies+'곳  ·  '+date+' 공고 확인':'전체 '+total+'건 중 '+current.length+'건 미리보기  ·  검색과 필터는 공개 공고에 적용됩니다.' : '공고 업데이트 중')),
     el('div',{class:'search-area'},el('label',{class:'search'},icon('search',19),query),filters)),
-    el('div',{class:'job-layout'},el('div',{class:'filter-column'},form,subscriptions?consult:null),results));
+    el('div',{class:'job-layout'},el('div',{class:'filter-column'},form,consult),results));
 
-  const menuConsult = document.querySelector('nav a[href="/subscribe"]');
+  const wall = !paid && total>current.length ? gate('구독하면 공고 '+total+'건을 모두 볼 수 있어요',total-current.length,subscriptions) : null;
+  if (wall) results.append(wall);
   const params = new URLSearchParams(location.search);
   const fields = form.elements;
   for (const name of ['role','region','experience']) {
@@ -116,7 +122,7 @@ export function mountJobs(root, subscriptions) {
     } else {
       button.setAttribute('aria-pressed',String(saved.has(job.id)));
       button.title = saved.has(job.id)?'저장 취소':'공고 저장';
-      stored.querySelector('span').textContent = saved.size;
+      stored.querySelector('span').textContent = savedCount();
     }
     summary.textContent = (saved.has(job.id)?'공고를 저장했습니다.':'저장을 취소했습니다.') + (persisted?'':' 지금 열린 페이지에서만 유지됩니다.');
   }
@@ -150,8 +156,8 @@ export function mountJobs(root, subscriptions) {
     filters.replaceChildren(icon('filters'),count?'필터 '+count:'필터');
     reset.disabled = !count && !query.value && order.value==='match';
     close.textContent = '공고 '+items.length+'건 보기';
-    all.replaceChildren('전체 공고 ',el('span',{},rows.length));
-    stored.replaceChildren('저장한 공고 ',el('span',{},saved.size));
+    all.replaceChildren(paid?'전체 공고 ':'미리보기 ',el('span',{},rows.length));
+    stored.replaceChildren('저장한 공고 ',el('span',{},savedCount()));
     all.setAttribute('aria-pressed',String(!onlySaved));
     stored.setAttribute('aria-pressed',String(onlySaved));
     summary.textContent = '채용 공고 '+items.length+'건';
@@ -159,11 +165,10 @@ export function mountJobs(root, subscriptions) {
     hint.hidden = !items.length || (!selected.length && !onlySaved);
     hint.textContent = [onlySaved?'이 브라우저에 저장한 공고 중 '+items.length+'건':null,
       selected.length?'보유 기술 일치 '+matched+'건':null].filter(Boolean).join(' · ');
-    consult.href = '/subscribe'+(data.role?'?role='+encodeURIComponent(data.role):'');
-    if (menuConsult) menuConsult.href=consult.href;
-    cards.replaceChildren(...items.slice(0,limit).map(r=>listing(r,saved.has(r.job.id),toggle)));
+    if (wall) wall.hidden = onlySaved;
+    animateRows(cards,items.slice(0,limit).map(r=>listing(r,saved.has(r.job.id),toggle)));
     if (!items.length) {
-      const empty = onlySaved && !saved.size;
+      const empty = onlySaved && !savedCount();
       cards.append(el('div',{class:'no-results'},el('h3',{},empty?'저장한 공고가 없습니다':current.length?'조건에 맞는 공고가 없습니다':'공고를 업데이트하고 있습니다'),
         empty?el('p',{},'관심 있는 공고 오른쪽의 책갈피를 눌러 보세요.'):null,
         current.length ? el('button',{type:'button',onclick:()=>{

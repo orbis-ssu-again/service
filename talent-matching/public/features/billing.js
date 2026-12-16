@@ -3,7 +3,7 @@ import { alertFor, el, heading, notice, panel } from '../ui.js';
 
 const storageKey = 'orbis-billing-management';
 const codePattern = /^([a-f0-9-]{36})\.([a-f0-9]{64})$/;
-const won = amount => new Intl.NumberFormat('ko-KR', { style: 'currency', currency: 'KRW' }).format(amount);
+const won = amount => amount.toLocaleString('ko-KR')+'원';
 const date = value => new Intl.DateTimeFormat('ko-KR', { dateStyle: 'long', timeZone: 'Asia/Seoul' }).format(value);
 const labels = {
   awaiting_card: '카드 인증 대기', awaiting_payment: '결제 확인 중', active: '구독 중',
@@ -59,6 +59,7 @@ export async function showCheckout(root, application, planPromise) {
         ...authFrom(code), amount: plan.amount, terms_url: plan.termsUrl, agreed: agreed.checked,
       });
       keepCode(code);
+      if(savedCode()!==code) throw new Error('카드 인증 후 구독을 확인하려면 이 브라우저에서 사이트 데이터 저장을 허용해 주세요.');
       if (status !== 'awaiting_card') {
         location.assign('/subscribe?manage=1');
         return;
@@ -79,7 +80,7 @@ export async function showCheckout(root, application, planPromise) {
     el('a', { href: plan.termsUrl, target: '_blank', rel: 'noopener noreferrer' }, '구독 및 해지 약관'),
     el('label', { class: 'checkbox-field' }, agreed, '월 결제 금액과 자동 갱신, 해지 조건을 확인하고 동의합니다.'),
     el('details', {},
-      el('summary', {}, '다른 기기에서 사용할 관리 코드'),
+      el('summary', {}, '카드 인증용 관리 코드'),
       el('label', { class: 'form-field' }, '구독 관리 코드',
         el('input', { type: 'text', value: code, readonly: true, autocomplete: 'off' }))),
     button, feedback);
@@ -87,6 +88,7 @@ export async function showCheckout(root, application, planPromise) {
 }
 
 export function mountBillingManagement(root, params) {
+  const byAccount = document.body.dataset.google === 'true';
   const result = el('div', { class: 'stack' });
   const feedback = el('div');
   const input = el('input', { autocomplete: 'off', type: 'password', required: true, value: savedCode() });
@@ -102,15 +104,15 @@ export function mountBillingManagement(root, params) {
     statusButton.disabled = true;
     feedback.replaceChildren();
     try {
-      const auth = authFrom(input.value);
+      const auth = byAccount && !returned?.auth_key ? null : authFrom(input.value);
       feedback.append(notice('결제 상태를 확인하고 있습니다.'));
       const data = returned?.auth_key
         ? await billingOperation('confirm', { ...auth, ...returned })
-        : await billingOperation('status', auth);
+        : auth ? await billingOperation('status', auth) : await billingOperation('mine',{});
       if (returned) returned.auth_key = null;
-      keepCode(input.value.trim());
+      if (auth) keepCode(input.value.trim());
       feedback.replaceChildren();
-      render(data, auth);
+      render(data, byAccount ? {customer_key:data.customer_key} : auth);
     } catch (error) {
       feedback.replaceChildren(alertFor(error));
     } finally {
@@ -137,10 +139,23 @@ export function mountBillingManagement(root, params) {
       data.payments.length ? el('ul', {}, data.payments.map(payment =>
         el('li', {}, date(payment.paid_at) + ' · ' + won(payment.amount) + ' · 주문 ' + payment.id,
           payment.receipt_url ? el('a', { href: payment.receipt_url, target: '_blank', rel: 'noopener noreferrer' }, ' 영수증') : null))) : null,
+      data.paid_until > Date.now() && data.payments.length ? el('a',{href:'/recommend'},'최근 추천 모두 보기') : null,
       data.status === 'cancelled' ? null : confirmation,
     ));
   }
 
+  if (byAccount) {
+    root.replaceChildren(heading('구독 관리', 'Google 계정에 연결된 결제 내역과 다음 결제일을 확인하세요.'),
+      el('a',{href:'/subscribe'},'구독 화면으로 돌아가기'), feedback, result);
+    if (document.body.dataset.member !== 'true') {
+      root.append(el('a',{href:'/login?next=%2Fsubscribe'},'Google 로그인'));
+    } else if (params.get('payment') !== 'fail') {
+      statusButton.onclick = () => void check();
+      root.append(statusButton);
+      void check();
+    }
+    return;
+  }
   root.replaceChildren(heading('구독 관리', '관리 코드로 결제 내역을 확인하고 다음 자동 결제를 중지할 수 있습니다.'),
     panel(el('form', { class: 'stack', onsubmit: event => { event.preventDefault(); void check(); } },
       el('label', { class: 'form-field' }, '구독 관리 코드', input), statusButton),

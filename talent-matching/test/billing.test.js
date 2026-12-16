@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { accessHash } from '../src/core/pilot.js';
+import { discover } from '../src/features/discovery.js';
+import { randomUUID, createCipheriv, randomBytes } from 'node:crypto';
 import { test } from 'node:test';
 import { versionedTransactions } from '../src/core/cloud-store.js';
 import { ApiError } from '../src/core/errors.js';
 import { billingRequest } from '../src/features/billing/runtime.js';
 import { createBillingService } from '../src/features/billing/service.js';
 
-const amount = 9900;
+const amount = 999;
 const plan = { mode: 'test', amount, termsUrl: 'https://pilot.example.test/terms' };
 const auth_key = 'synthetic-auth-key';
 const encryptionKey = 'a'.repeat(64);
@@ -17,7 +19,7 @@ function backend(initialTime = Date.parse('2026-01-31T02:00:00Z')) {
   let time = initialTime;
   const input = { application_id: randomUUID(), management_code: 'b'.repeat(64), amount, agreed: true, terms_url: plan.termsUrl };
   let state = { pilot: {}, automation: { applications: {
-    [input.application_id]: { audience: 'candidate', received_at: new Date(time).toISOString() },
+    [input.application_id]: { audience: 'candidate', purpose: 'checkout', received_at: new Date(time).toISOString() },
   } } };
   let generation = 1;
   const load = async () => ({ state: structuredClone(state), generation: String(generation) });
@@ -118,6 +120,16 @@ test('Worker가 동일 출처의 카드 인증을 테스트 결제사 및 Supaba
     ORBIS_TOSS_SECRET_KEY: 'test_sk_synthetic', ORBIS_BILLING_ENCRYPTION_KEY: encryptionKey,
     SUPABASE_URL: 'https://database.example.test', SUPABASE_SECRET_KEY: 'sb_secret_synthetic',
   };
+  env.ORBIS_MEMBER_SESSION_KEY = 'e'.repeat(64);
+  env.ORBIS_GOOGLE_CLIENT_ID = '123-test.apps.googleusercontent.com';
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm',Buffer.from(env.ORBIS_MEMBER_SESSION_KEY,'hex'),iv);
+  cipher.setAAD(Buffer.from(env.ORBIS_GOOGLE_CLIENT_ID));
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify({sub:'test-member',until:Date.now()+60000})),cipher.final()]);
+  const cookie = '__Host-orbis-member='+Buffer.concat([iv,cipher.getAuthTag(),encrypted]).toString('base64url');
+  const snapshot = await load();
+  snapshot.state.automation.applications[input.application_id].subscriberHash = accessHash('google:test-member');
+  await save(snapshot.state,snapshot.generation);
   const requests = [];
   const mock = async (url, options) => {
     const path = new URL(url);
@@ -146,7 +158,7 @@ test('Worker가 동일 출처의 카드 인증을 테스트 결제사 및 Supaba
   };
   async function call(operation, data) {
     const response = await billingRequest(new Request(origin + '/api/billing.' + operation, {
-      method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
+      method: 'POST', headers: { cookie, Origin: origin, 'Content-Type': 'application/json' }, body: JSON.stringify(data),
     }), env, operation, mock);
     assert.equal(response.status, 200);
     return (await response.json()).data;
@@ -155,6 +167,23 @@ test('Worker가 동일 출처의 카드 인증을 테스트 결제사 및 Supaba
   const paid = await call('confirm', { ...input, auth_key, customer_key: starting.customer_key });
   assert.equal(paid.status, 'active');
   assert.match(paid.payments[0].receipt_url, /^https:\/\/dashboard\.tosspayments\.com\//);
-  assert.equal((await call('cancel', input)).status, 'cancelled');
+  assert.equal((await call('mine', {})).customer_key,starting.customer_key);
+  const {state} = await load();
+  const status = id => discover(state,()=>{},'status',{code:input.application_id+'.'+input.management_code},id,'test',Date.now()).paid;
+  assert.equal(status('google:test-member'),true);
+  assert.equal(status('google:another'),false);
+  assert.equal(status('browser:anonymous'),false);
+  assert.equal((await call('cancel', {customer_key:starting.customer_key})).status, 'cancelled');
   assert.equal(requests.filter(path => path === '/v1/billing/' + billingKey).length, 1);
+});
+
+test('알림 신청 정보나 다른 계정의 신청으로는 카드를 등록할 수 없다', async()=>{
+  const {input,load,save,service,calls}=backend();
+  for (const fields of [{purpose:'launch'}, {purpose:'checkout',subscriberHash:accessHash('google:another')}]) {
+    const {state,generation}=await load();
+    Object.assign(state.automation.applications[input.application_id],fields);
+    await save(state,generation);
+    await assert.rejects(service.start(input),{status:404});
+  }
+  assert.deepEqual(calls,[]);
 });

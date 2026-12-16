@@ -304,13 +304,13 @@ test('구독 신청 접수와 배치 이력이 재시작 뒤 유지되고 신청
   assert.equal(before.history[0].trigger, 'scheduled');
   assert.equal(before.total_messages, 2);
   const input = {
-    company: '합성 구독 기업', email: 'application@example.invalid', position: '백엔드 개발',
+    name: '합성 구직자', email: 'application@example.invalid', desired_role: '백엔드 개발',
     operation_id: randomUUID(), agreed: true,
   };
-  await assert.rejects(first.call('subscription.apply', { ...input, agreed: false }), { code: 'VALIDATION_REQUIRED' });
-  const application = await first.call('subscription.apply', input);
+  await assert.rejects(first.call('subscription.applyPublic', { ...input, agreed: false }), { code: 'VALIDATION_REQUIRED' });
+  const application = await first.call('subscription.applyPublic', input);
   assert.equal(application.status, 'received');
-  assert.equal((await first.call('subscription.apply', input)).replayed, true);
+  assert.equal((await first.call('subscription.applyPublic', input)).replayed, true);
   assert.equal((await ops.read('batch.status')).total_applications, 1);
   await first.close();
 
@@ -318,7 +318,7 @@ test('구독 신청 접수와 배치 이력이 재시작 뒤 유지되고 신청
   const nextOps = await second.signIn('ops');
   const after = await nextOps.read('batch.status');
   assert.equal(after.total_applications, 1);
-  assert.equal(after.applications[0].company, input.company);
+  assert.equal(after.applications[0].name, input.name);
   assert.doesNotMatch(JSON.stringify(after), /application@example\.invalid/);
   assert.equal(after.total_messages, 2);
   assert.equal(after.history.length, before.history.length);

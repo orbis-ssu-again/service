@@ -8,7 +8,7 @@
     { "source": "/health", "destination": "/api/runtime?orbis_route=health" },
     { "source": "/api/batch-tick", "destination": "/api/runtime?orbis_route=tick" },
     { "source": "/api/:operation([A-Za-z]+\\.[A-Za-z]+)", "destination": "/api/runtime?orbis_route=:operation" },
-    { "source": "/:page(candidate|company|matches|pilot|subscribe)", "destination": "/index.html" }
+    { "source": "/:page(jobs|recommend|candidate|company|matches|pilot|subscribe)", "destination": "/index.html" }
   ],
   "headers": [
     {
